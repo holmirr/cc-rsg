@@ -27,6 +27,7 @@ for _kind, _role, _tier in [
     ("ts_const", "callable", "middle"),
     ("react_component", "component", "middle"),
     ("express_route", "endpoint", "middle"),
+    ("trpc_procedure", "endpoint", "middle"),
     ("nest_controller", "class", "middle"),
     ("nest_service", "class", "middle"),
     ("nest_module", "module", "middle"),
@@ -56,6 +57,37 @@ def _class_kind_from_decorators(node, src):
             if "@Module" in t:
                 return "module", "nest_module"
     return None
+
+
+_TRPC_METHODS = {"query", "mutation", "subscription"}
+
+
+def _chain_has_procedure(node, src) -> bool:
+    """True if a member/call chain roots in a tRPC procedure builder, i.e. an
+    identifier like publicProcedure / protectedProcedure / adminProcedure /
+    baseProcedure / *procedure (t.procedure)."""
+    if node is None:
+        return False
+    if node.type == "identifier":
+        return H.text(node, src).lower().endswith("procedure")
+    for fld in ("object", "function"):
+        if _chain_has_procedure(H.field(node, fld), src):
+            return True
+    return False
+
+
+def _trpc_method(call_node, src):
+    """If call_node is ``<builder…>.query|mutation|subscription(...)`` whose object
+    chain roots in a tRPC procedure builder, return the method name; else None.
+    Handles ``protectedProcedure.input(schema).mutation(handler)`` chains."""
+    fn = H.field(call_node, "function")
+    if fn is None or fn.type != "member_expression":
+        return None
+    prop = H.field(fn, "property")
+    method = H.text(prop, src) if prop else ""
+    if method not in _TRPC_METHODS:
+        return None
+    return method if _chain_has_procedure(H.field(fn, "object"), src) else None
 
 
 class TypeScriptExtractor(Extractor):
@@ -101,6 +133,11 @@ class TypeScriptExtractor(Extractor):
                             emit("component", "react_component", name, node, exported)
                         elif is_arrow:
                             emit("callable", "ts_const", name, node, exported)
+                        elif val is not None and val.type == "call_expression":
+                            m = _trpc_method(val, src)
+                            if m:
+                                emit("endpoint", "trpc_procedure", name, node, exported,
+                                     endpoint={"method": m.upper(), "path": name})
                 return True
             return False
 

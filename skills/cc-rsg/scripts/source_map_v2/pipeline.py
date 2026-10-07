@@ -21,7 +21,7 @@ DEFAULT_EXCLUDES = [
     "**/.git/**", "**/node_modules/**", "**/vendor/**", "**/vendor/bundle/**",
     "**/tmp/**", "**/log/**", "**/coverage/**", "**/.bundle/**",
     "**/public/assets/**", "**/dist/**", "**/build/**", "**/.venv/**",
-    "**/__pycache__/**",
+    "**/__pycache__/**", "**/__tests__/**", "**/*.d.ts",
 ]
 
 
