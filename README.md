@@ -1,6 +1,6 @@
-# cc-rsg — Claude Code Reverse Spec Generator
+# cc-rsg — Cross-agent Reverse Spec Generator
 
-> A Claude Code skill that reverse-engineers specification documents from existing JavaScript and TypeScript codebases
+> A cross-agent skill that reverse-engineers specification documents from existing JavaScript and TypeScript codebases
 
 📖 **日本語版は下記にあります** — [Jump to Japanese →](#日本語版)
 
@@ -36,27 +36,33 @@ In the LLM era, asking an AI to "make a spec from this code" produces visually p
 - **Reversa** (OSS): Modern form of "agent-readable executable specifications"
 - **IBM watsonx Code Assistant for Z / AWS Transform / CAST Imaging**: "Deterministic graph + LLM natural language" hybrid architecture
 
-`cc-rsg` builds on these by maximizing Claude Code features (SKILL.md, subagents, AskUserQuestion, Task) into a general-purpose framework.
+`cc-rsg` expresses workflows through host-neutral capabilities (`agent.delegate`, `user.ask`, `workspace.read`, `workspace.write`) so the same specification process can run in Claude Code, GitHub Copilot, Codex, Antigravity, or another compatible agent host. Host-specific mappings are documented in `skills/cc-rsg/references/runtime-adapters.md`.
 
 ---
 
 ## Installation
 
-### Place into your Claude Code environment
+Place `skills/cc-rsg/` in a skill directory discovered by your host. Common project-level examples are:
 
 ```bash
-# As a project-level skill
+# Agent hosts that discover repository-local skills
+mkdir -p .agents/skills/
+cp -r skills/cc-rsg .agents/skills/
+
+# GitHub Copilot
+mkdir -p .github/skills/
+cp -r skills/cc-rsg .github/skills/
+
+# Claude Code
 mkdir -p .claude/skills/
 cp -r skills/cc-rsg .claude/skills/
-
-# Or as a user-level skill
-mkdir -p ~/.claude/skills/
-cp -r skills/cc-rsg ~/.claude/skills/
 ```
+
+For Codex, Antigravity, or another host, use that product's installed custom-skill and custom-agent discovery path. If chapter delegation is desired, make `chapter-investigator.md` available through the host's custom-agent format or let the host use its general-purpose subagent.
 
 ### Verify installation
 
-Launch Claude Code and run `/help` — `cc-rsg` should appear in the skill list.
+Open a new agent session in the target workspace and confirm that `cc-rsg` appears in the host's skill list or is loaded when requested. Confirm that the host can read/write workspace files and run local scripts.
 
 ---
 
@@ -65,20 +71,22 @@ Launch Claude Code and run `/help` — `cc-rsg` should appear in the skill list.
 ### Basic Flow
 
 ```
-1. Launch Claude Code at the target codebase root
+1. Open the target codebase in a compatible agent host
 2. Invoke the cc-rsg skill
 3. Answer the 5-question goal definition (Phase 0)
 4. Review recon results and pick a template (Phase 1)
 5. Review the WBS and inventory (Phase 2)
-6. Wait for parallel subagent investigation (Phase 3)
+6. Run parallel subagent investigation when the host supports independent delegation (Phase 3)
 7. Review the verification report (Phase 4)
 8. Refine the spec via Question Bank dialogue (Phase 5)
 9. Receive the final deliverables (Phase 6)
 ```
 
+If independent delegation is unavailable, the same chapter workflow runs sequentially in the main agent without changing its quality gates.
+
 ### Pause and Resume
 
-Even if you interrupt the session, progress is saved to `.cc-rsg/state.json`. On the next Claude Code launch, a resume message appears with options: continue / rewind / full reset.
+Even if you interrupt the session, progress is saved to `.cc-rsg/state.json`. On the next agent session in the same workspace, a resume message appears with options: continue / rewind / full reset.
 
 ### Output Location
 
@@ -102,7 +110,7 @@ A `.cc-rsg/` directory is created at the root of the target project, containing:
 
 Starting **v0.4.0**, the entire skill bundle (`SKILL.md`, `agents/`, `templates/`, `references/`, and the docstrings/messages of `scripts/`) is **English-base**. The default for `goal.json.output_language` is `"en"`.
 
-Japanese output is fully supported: select `日本語 (Japanese)` in Phase 0 Step 3, and the agent dynamically renders chapter bodies, AskUserQuestion bodies, and progress messages in Japanese while preserving every machine-readable element (`## Sources Read`, `[REF: ...]`, `[CONFIDENCE: ...]`, JSON keys, file slugs, ID prefixes) verbatim in English. See SKILL.md Principle #11 for the full contract.
+Japanese output is fully supported: select `日本語 (Japanese)` in Phase 0 Step 3, and the agent dynamically renders chapter bodies, user questions, and progress messages in Japanese while preserving every machine-readable element (`## Sources Read`, `[REF: ...]`, `[CONFIDENCE: ...]`, JSON keys, file slugs, ID prefixes) verbatim in English. See SKILL.md Principle #11 for the full contract.
 
 ---
 
@@ -251,12 +259,13 @@ cc-rsg/
 
 ## Status
 
-Currently **v0.7.0** (source-map v2: a role-typed, framework-aware, tree-sitter-based mechanical extractor for JavaScript and TypeScript).
+Currently **v0.7.1** (cross-agent execution contract plus the role-typed, framework-aware, tree-sitter-based source-map v2 for JavaScript and TypeScript).
 
 ### Known Limitations
 
 - Custom category addition requires manual JSON editing (UI mechanism is a future extension)
-- MCP integration is not implemented (designed for standalone Claude Code)
+- Parallel delegation depends on whether the host provides independent-context subagents; otherwise cc-rsg falls back to sequential execution
+- External web or MCP access is optional and host-dependent
 - Slash command options (`--restart`, etc.) are not implemented
 
 ### Roadmap (tentative)
@@ -268,6 +277,7 @@ Currently **v0.7.0** (source-map v2: a role-typed, framework-aware, tree-sitter-
 - ~~v0.5: Mermaid styling contract (host-themed palette), `user_custom_deliverables` enforcement, strict `[REF: path:line]` format, Phase 5 skip prevention, intent-vs-delivery audit, optional Context Optimization mode B variant~~ (done)
 - ~~v0.6: Phase 0 bundle staging into `.cc-rsg/skill/`, `[REF:]` placeholder consistency (no leading `L`), Sources Read counter fix~~ (done)
 - ~~v0.7: `scripts/source_map_v2/` — role-typed, framework-aware, tree-sitter-based mechanical source map (schema 0.2.0), exposed through the standard `source-map.py` entrypoint~~ (done)
+- ~~v0.7.1: host-neutral delegation and question capabilities with runtime adapters for Claude Code, GitHub Copilot, Codex, and Antigravity~~ (done)
 - v0.8: UI for custom categories, templates added based on user feedback; wire source-map v2 role typing into Phase 2 inventory
 - v1.0: Stable release after several real-project applications
 
@@ -326,11 +336,11 @@ The design draws significant inspiration from:
 
 # 日本語版
 
-# cc-rsg — Claude Code Reverse Spec Generator
+# cc-rsg — Cross-agent Reverse Spec Generator
 
-> 既存の JavaScript／TypeScript コードベースから仕様書を逆生成する Claude Code スキル
+> 既存の JavaScript／TypeScript コードベースから仕様書を逆生成する複数エージェント対応スキル
 
-📖 **English version is at the top** — [Jump to English →](#cc-rsg--claude-code-reverse-spec-generator)
+📖 **English version is at the top** — [Jump to English →](#cc-rsg--cross-agent-reverse-spec-generator)
 
 `cc-rsg` は、JavaScript／TypeScript プロジェクトから、保守担当者や納品先に向けた仕様書を生成します。Node.js のサービス、Web アプリ、バッチ、ライブラリが対象です。
 
@@ -364,27 +374,33 @@ LLM時代になり、AIに「このコードから仕様書を作って」と頼
 - **Reversa**(OSS): エージェント可読な実行可能仕様という現代的形態
 - **IBM watsonx Code Assistant for Z / AWS Transform / CAST Imaging**: 「決定論的グラフ + LLM自然言語化」のハイブリッドアーキテクチャ
 
-`cc-rsg` はこれらを踏まえ、Claude Code の機能(SKILL.md、subagents、AskUserQuestion、Task)を最大限活用したフレームワークとして設計されています。
+`cc-rsg` は実行フローを `agent.delegate`、`user.ask`、`workspace.read`、`workspace.write` などのホスト非依存能力で表現し、Claude Code、GitHub Copilot、Codex、Antigravity などで同じ処理を実行できるフレームワークです。ホスト固有の対応表は `skills/cc-rsg/references/runtime-adapters.md` にあります。
 
 ---
 
 ## インストール
 
-### Claude Code 環境に配置
+`skills/cc-rsg/` を、利用するホストが検出するスキルディレクトリへ配置します。プロジェクト内でよく使う例:
 
 ```bash
-# プロジェクトのスキルとして配置する場合
+# ローカルスキルを検出するエージェント
+mkdir -p .agents/skills/
+cp -r skills/cc-rsg .agents/skills/
+
+# GitHub Copilot
+mkdir -p .github/skills/
+cp -r skills/cc-rsg .github/skills/
+
+# Claude Code
 mkdir -p .claude/skills/
 cp -r skills/cc-rsg .claude/skills/
-
-# または、ユーザーレベルのスキルとして配置する場合
-mkdir -p ~/.claude/skills/
-cp -r skills/cc-rsg ~/.claude/skills/
 ```
+
+Codex、Antigravity、その他のホストでは、その製品のスキル／カスタムエージェント検出先を使います。章を委任する場合は `chapter-investigator.md` を各ホストのエージェント形式へ対応付けるか、汎用サブエージェントへ同じ指示を渡します。
 
 ### 動作確認
 
-Claude Code を起動し、`/help` でスキル一覧に `cc-rsg` が表示されれば成功。
+対象ワークスペースで新しいエージェントセッションを開始し、`cc-rsg` がスキル一覧に表示されるか、明示的に呼び出した際に読み込まれることを確認します。あわせてファイル読書きとローカルスクリプト実行が可能か確認します。
 
 ---
 
@@ -393,20 +409,22 @@ Claude Code を起動し、`/help` でスキル一覧に `cc-rsg` が表示さ�
 ### 基本フロー
 
 ```
-1. 対象コードベースのルートで Claude Code を起動
+1. 対象コードベースを対応エージェントで開く
 2. cc-rsg スキルを呼び出す
 3. ゴール定義5問に回答(Phase 0)
 4. 偵察結果を確認しテンプレート選定(Phase 1)
 5. WBS と インベントリをレビュー(Phase 2)
-6. サブエージェントによる並列調査を待つ(Phase 3)
+6. 独立委任機能があれば並列調査、なければ逐次調査(Phase 3)
 7. 検証レポートを確認(Phase 4)
 8. Question Bank の対話で仕様を精緻化(Phase 5)
 9. 最終成果物を受け取る(Phase 6)
 ```
 
+独立コンテキストの委任機能がない場合も、章の処理内容と品質ゲートは変えず、メインエージェントが逐次実行します。
+
 ### 中断と再開
 
-セッションを中断しても、`.cc-rsg/state.json` に進捗が保存されます。次回 Claude Code 起動時に再開メッセージが表示され、続きから / 巻き戻し / 全リセット のいずれかを選択できます。
+セッションを中断しても、`.cc-rsg/state.json` に進捗が保存されます。同じワークスペースの次回エージェントセッションで再開メッセージが表示され、続きから / 巻き戻し / 全リセット のいずれかを選択できます。
 
 ### 出力場所
 
@@ -430,7 +448,7 @@ Claude Code を起動し、`/help` でスキル一覧に `cc-rsg` が表示さ�
 
 **v0.4.0** から、スキル本体一式 (`SKILL.md` / `agents/` / `templates/` / `references/` / `scripts/` の docstring・メッセージ) は **英語ベース** になりました。`goal.json.output_language` のデフォルトは `"en"` です。
 
-日本語出力は引き続き完全サポート: Phase 0 Step 3 で `日本語 (Japanese)` を選択すると、章本文・AskUserQuestion 質問文・進捗メッセージ等の自然言語出力が日本語で動的に生成されます。ただし機械可読要素 (`## Sources Read`、`[REF: ...]`、`[CONFIDENCE: ...]`、JSON キー、ファイル名 slug、ID prefix 等) は言語に関わらず英語固定です。詳細は SKILL.md の Principle #11 を参照。
+日本語出力は引き続き完全サポート: Phase 0 Step 3 で `日本語 (Japanese)` を選択すると、章本文・利用者への質問・進捗メッセージ等の自然言語出力が日本語で動的に生成されます。ただし機械可読要素 (`## Sources Read`、`[REF: ...]`、`[CONFIDENCE: ...]`、JSON キー、ファイル名 slug、ID prefix 等) は言語に関わらず英語固定です。詳細は SKILL.md の Principle #11 を参照。
 
 ---
 
@@ -579,12 +597,13 @@ cc-rsg/
 
 ## 開発状況
 
-現在 **v0.7.0**(source-map v2: 役割型付き・フレームワーク対応・tree-sitter ベースの機械抽出器、JavaScript／TypeScript 対応)。
+現在 **v0.7.1**（複数エージェント向け実行契約と、役割型付き・フレームワーク対応・tree-sitter ベースの source-map v2）。
 
 ### 既知の制約
 
 - カスタムカテゴリ追加は手動JSON編集のみ(UI機構は将来拡張)
-- MCP統合は未実装(Claude Code 単体動作を前提)
+- 並列委任は、ホストが独立コンテキストのサブエージェントを提供する場合に利用可能。それ以外は逐次実行へフォールバック
+- 外部Web／MCPアクセスは任意で、ホストに依存
 - スラッシュコマンドのオプション(`--restart` 等)は未実装
 
 ### ロードマップ(暫定)
@@ -596,6 +615,7 @@ cc-rsg/
 - ~~v0.5: Mermaid 配色契約(ホストテーマパレット)、`user_custom_deliverables` 強制化、strict `[REF: path:line]` 形式、Phase 5 skip 防止、intent-vs-delivery 監査、Context Optimization mode B(オプション)~~(済)
 - ~~v0.6: Phase 0 でのバンドル `.cc-rsg/skill/` への stage、`[REF:]` プレースホルダの整合(先頭 `L` 廃止)、Sources Read カウンタ修正~~(済)
 - ~~v0.7: `scripts/source_map_v2/` — 役割型付き・フレームワーク対応・tree-sitter ベースの機械ソースマップ(schema 0.2.0)。標準の `source-map.py` 入口から利用~~(済)
+- ~~v0.7.1: Claude Code、GitHub Copilot、Codex、Antigravity を含む実行ホスト向けに委任・対話・ワークスペース能力を一般化~~(済)
 - v0.8: カスタムカテゴリのUI追加、利用フィードバックを受けたテンプレート追加、source-map v2 の役割型付けを Phase 2 インベントリへ接続
 - v1.0: 数件の実プロジェクト適用後、安定版として公開
 

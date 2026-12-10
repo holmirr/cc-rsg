@@ -1,12 +1,32 @@
 ---
 name: cc-rsg
 description: 目的に沿った予備調査、WBS に基づく並列調査、質問バンク（Question Bank）を使った反復的な対話を通じて、既存の JavaScript／TypeScript コードベースから包括的な仕様書を逆生成します。
-allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFetch, WebSearch
 ---
 
-# cc-rsg (Claude Code Reverse Spec Generator)
+# cc-rsg (Cross-agent Reverse Spec Generator)
 
 既存の JavaScript／TypeScript コードベース(レガシーまたは現役を問わず)から、メンテナンス担当者に向けた仕様書を逆生成するスキル。Node.js のサービス、Web アプリ、バッチ、ライブラリを扱います。
+
+## 実行ホストの共通契約
+
+このスキルは特定製品のツール名を要求しません。実行ホストは、利用可能な機能を次の意味ベースの能力に対応付けます。
+
+| cc-rsg の能力 | 必要な処理 |
+|---|---|
+| `agent.delegate` | 独立コンテキストのサブエージェントを 1 件起動し、プロンプトと担当エージェントを渡す |
+| `agent.delegate_many` | 独立した章調査を一括または連続して投入し、ホストの上限内で並列実行する |
+| `user.ask` | 利用者に選択肢付きの質問を提示し、選択または自由入力を受け取る |
+| `workspace.read` | ファイル内容や指定行範囲を読む |
+| `workspace.search` | ファイル検索とテキスト検索を行う |
+| `workspace.write` | ファイルを作成または編集する |
+| `process.run` | スクリプトや検証コマンドを実行する |
+| `web.fetch` | 任意の外部公式資料を読む。利用できなければコードと同梱資料だけで進める |
+
+能力が利用できない場合は次を守ります。
+
+- `agent.delegate_many` があっても `agent.delegate` がなければ利用しない。委任できない環境ではメインエージェントが章ごとに逐次実施する。
+- `user.ask` がなければ、通常のチャットで同じ質問・選択肢・回答形式を提示する。対話を省略した扱いにはしない。
+- ツール呼び出し名は実行ホストに合わせる。本文中の `agent.delegate(...)` などは擬似 API であり、製品固有の関数シグネチャではない。
 
 「コードから仕様へ」を扱うスキルです。仕様駆動開発（Spec Driven Development）の `cc-sdd` とは逆方向を扱い、同じ系譜に属します。
 
@@ -27,16 +47,16 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 このスキルは以下11の原則に基づいて動作する。原則同士は相互補完的であり、いずれかが破綻するとスキル全体の信頼性が失われる。
 
 1. **ゴール駆動**: Phase 0で5問の選択型対話によりゴールを確定し、`.cc-rsg/goal.json`に永続化。全フェーズで参照される。
-2. **テンプレートのハイブリッド決定**: 利用者が用意したテンプレート、Claudeが偵察結果から推奨するテンプレート、推奨を利用者が手直ししたものの三方向に対応する。
+2. **テンプレートのハイブリッド決定**: 利用者が用意したテンプレート、メインエージェントが偵察結果から推奨するテンプレート、推奨を利用者が手直ししたものの三方向に対応する。
 3. **インベントリ単位の参照ベース選択**: `references/inventory-units.md`にJavaScript／TypeScript の典型単位を列挙し、対象コードベースに該当するパターンを選択する。
 4. **抜け漏れ防止はインベントリベース検証を主軸とする**: コードから抽出可能な単位を全件列挙し、仕様書がそれらをカバーしているかを機械的に検査する。
 5. **Question Bankは3タイミングで生成する**: 偵察末尾(大局的疑問)、サブエージェント実行中(詳細疑問)、検証時(整合性疑問)。7標準カテゴリで分類する。
 6. **サブエージェントは疑問の深刻度で動的判断する**: criticalなら章を保留、important / nice-to-haveなら推測で進めつつマーカーを残す。
 7. **疑問の統合は「明らかに同一」のみ自動マージする**: 「似ているが微妙に違う」はグループ化してユーザーに判断を求める。
-8. **対話プロトコルはClaudeが自動駆動する**: 選択肢提示を基本とし、自由入力は余白として用意。AskUserQuestion等の選択型UIを最大限活用する。
+8. **対話プロトコルはメインエージェントが自動駆動する**: 選択肢提示を基本とし、自由入力は余白として用意する。`user.ask` 能力を優先し、なければ同じ内容を通常のチャットで提示する。
 9. **回答不能な疑問は`abandoned`としてマークする**: 最終仕様書に「未確定事項」として明示的に記載する。隠さない。
 10. **二重消費者対応はゴール定義で1つに絞る**: 複数ビューが必要なら再起動で対応する。
-11. **出力言語は Phase 0 で選択する（日本語/英語）。既定は日本語**。既定の選択肢は親ハーネスの初期プロンプトで渡された UI 言語に従い、ヒントがなければ `"ja"` を使います。回答は `.cc-rsg/goal.json` の `output_language`（`"en"` または `"ja"`）に保存します。その後の自然言語出力（AskUserQuestion の質問文と選択肢、進捗メッセージ、確認の要約、仕様書本文と章タイトル、`questions.json` の `body` と `answer`、Phase 4 の検証レポート、再開メッセージ）には選択された言語を使います。状態キー（`current_phase` など）、ID（`Q-XXX` / `INV-XXX`）、ファイル名（ASCII スラッグ）、`[REF: file:lines]`、`[CONFIDENCE: HIGH|MED|LOW]`、`[ASK SME]`、`[ASSUMED: ...]`、`[BLOCKED: ...]` のマーカー名、`goal.json` の列挙値（`primary_reader: "maintenance_developer"` など）は、`output_language` にかかわらず英語のまま維持します。`coverage-check.py` が照合する固定見出し `## Sources Read` も英語のまま維持します。上流版のスキル一式（本ファイル、`agents/`、`variants/`、`templates/*.md`、`references/*.md`、`scripts/*.py` の docstring やメッセージ）は英語を原文とします。`output_language == "ja"` の場合、エージェントは機械可読要素をそのまま残し、章本文や質問文、進捗メッセージなどを日本語で生成します。
+11. **出力言語は Phase 0 で選択する（日本語/英語）。既定は日本語**。既定の選択肢は親ハーネスの初期プロンプトで渡された UI 言語に従い、ヒントがなければ `"ja"` を使います。回答は `.cc-rsg/goal.json` の `output_language`（`"en"` または `"ja"`）に保存します。その後の自然言語出力（`user.ask` の質問文と選択肢、進捗メッセージ、確認の要約、仕様書本文と章タイトル、`questions.json` の `body` と `answer`、Phase 4 の検証レポート、再開メッセージ）には選択された言語を使います。状態キー（`current_phase` など）、ID（`Q-XXX` / `INV-XXX`）、ファイル名（ASCII スラッグ）、`[REF: file:lines]`、`[CONFIDENCE: HIGH|MED|LOW]`、`[ASK SME]`、`[ASSUMED: ...]`、`[BLOCKED: ...]` のマーカー名、`goal.json` の列挙値（`primary_reader: "maintenance_developer"` など）は、`output_language` にかかわらず英語のまま維持します。`coverage-check.py` が照合する固定見出し `## Sources Read` も英語のまま維持します。上流版のスキル一式（本ファイル、`agents/`、`variants/`、`templates/*.md`、`references/*.md`、`scripts/*.py` の docstring やメッセージ）は英語を原文とします。`output_language == "ja"` の場合、エージェントは機械可読要素をそのまま残し、章本文や質問文、進捗メッセージなどを日本語で生成します。
 
 ---
 
@@ -112,29 +132,29 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 3. **出力言語の選択**
 
    - 利用者の希望言語を確認する前の**この手順に限り**、質問文と選択肢を英語と日本語で提示します。
-   - `AskUserQuestion` に次の内容を渡します。
+   - `user.ask` 能力に次の内容を渡します。能力がなければ、同じ質問と選択肢を通常のチャットで提示します。
      - 質問文 `Select the output language for the dialogue and the generated specs / 対話と生成ドキュメントの出力言語を選択してください`
      - 選択肢（**順序は固定。既定は日本語**）
        1. `日本語 (Japanese)`
        2. `英語 (English)`
-     - `allow_multiple = false`、`allow_free_text = false`
+     - 複数選択は不可、自由入力は不可
    - 選択されたラベルを `output_language` に変換します。`English` は `"en"`、`日本語 (Japanese)` は `"ja"` です。他の回答と合わせて `goal.json` に保存します。
    - **既定の方針（日本語）**。利用者が強調表示された選択肢を変更せず送信した場合は、cc-rsg 上流版の方針に従い、回答を `"ja"` とします。
    - **親ハーネスのヒントの優先順位**。初期プロンプトに `userUiLanguage` があれば、**最初に強調表示する選択肢**に反映します（`en` は `English`、`ja` は `日本語 (Japanese)`）。利用者が明示的に選んだ回答を優先します。
      1. この手順で利用者が明示的に選んだ回答（最優先）
      2. 親ハーネスの初期プロンプトで渡された `userUiLanguage`
      3. 固定の既定値 `"ja"`（最低優先）
-   - **手順 4 以降の自然言語出力**（`AskUserQuestion` の質問文と選択肢、確認の要約、章タイトル、仕様書本文、`questions.json` の本文など）は、ここで選んだ言語で生成します（設計原則 11 を参照）。
+   - **手順 4 以降の自然言語出力**（質問文と選択肢、確認の要約、章タイトル、仕様書本文、`questions.json` の本文など）は、ここで選んだ言語で生成します（設計原則 11 を参照）。
    - **再開モード**では、既存の `.cc-rsg/goal.json` から `output_language` を読み、この手順を省略します。
 
 4. **ゴールを定義する 5 つの質問**
-   - `AskUserQuestion` で以下の 5 問を順に尋ねます。**質問文、選択肢、自由入力欄のプレースホルダーはすべて、手順 3 で選んだ `output_language` に従います。** 以下は日本語の表示例です。`output_language == "en"` では同じ内容を英語で提示します。`goal.json` の列挙値（`primary_reader: "maintenance_developer"` など）は言語に依存しません。各質問では選択肢を基本とし、必要に応じて自由入力欄を使います。
-   - **質問文の品質要件**。すべてのフェーズの `AskUserQuestion` に適用します。特に `output_language == "ja"` のときに注意します。
+   - `user.ask` で以下の 5 問を順に尋ねます。**質問文、選択肢、自由入力欄のプレースホルダーはすべて、手順 3 で選んだ `output_language` に従います。** 以下は日本語の表示例です。`output_language == "en"` では同じ内容を英語で提示します。`goal.json` の列挙値（`primary_reader: "maintenance_developer"` など）は言語に依存しません。各質問では選択肢を基本とし、必要に応じて自由入力欄を使います。
+   - **質問文の品質要件**。すべてのフェーズの `user.ask` と通常チャットへの質問に適用します。特に `output_language == "ja"` のときに注意します。
      1. **文字を JSON の Unicode エスケープにしない**。UTF-8 の文字をそのまま使用します。`question` や `choices` 内に `\uXXXX` 形式で書いた文字があれば、送信前に `あ` や `次の中` のような本来の文字に戻します。
      2. **標準的な日本語の漢字のみを使用する**。JIS 第 1 水準、常用漢字、人名用漢字の範囲に収めます。簡体字の `优` は `優` に、意味をなさない `寸叧` は `対応` に直します。実行環境は自動修正せず、入力した文字をそのまま利用者に表示します。
      3. **出力前に読み直す**。日本語にしたラベルの漢字が文脈に合うか確認します。「業務妥当性」の `妥` が `妊` に置き換わっているなど、不自然な文字があればラベル全体を書き直します。よく似た字の組（妥／妊、暑／署、復／複、製／制、即／則）を確認します。
      4. **文字や漢字を作らない**。漢字が分からない場合は仮名を使います。例えば `寸叧` と書くより `たいおう` と書くほうが確実です。
-     5. 以上は **`AskUserQuestion` の質問文と選択肢**に適用します。JSON キー、列挙値、ファイル名、機械可読マーカーは引き続き英語で固定します（設計原則 11 を参照）。
+     5. 以上は **`user.ask` または通常チャットの質問文と選択肢**に適用します。JSON キー、列挙値、ファイル名、機械可読マーカーは引き続き英語で固定します（設計原則 11 を参照）。
 
    **Q1. 仕様書の主な読者は誰ですか？**
    - 保守担当の開発者
@@ -225,7 +245,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 
 2. **テンプレート候補の提示**
    - `references/template-catalog.md`を参照し、対象コードベースに適合する候補を選定する。
-   - 利用者にAskUserQuestionで提示する。
+   - `user.ask` または通常チャットで利用者へ提示する。
 
    **テンプレート選択肢の例**:
    - 自分で用意したテンプレートがある(パスを指定)
@@ -233,10 +253,10 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
    - バッチ処理システム仕様書(`templates/batch-system.md`)
    - APIサービス仕様書(`templates/api-service.md`)
    - ライブラリ/SDK仕様書(`templates/library-sdk.md`)
-   - Claudeが偵察結果から推奨したものを採用
+   - メインエージェントが偵察結果から推奨したものを採用
 
 3. **テンプレート確定後の手直し**
-   - 利用者がClaude推奨を採用した場合、章立てを表示し「追加・削除・修正したい章はありますか?」と問う。
+   - 利用者がメインエージェントの推奨を採用した場合、章立てを表示し「追加・削除・修正したい章はありますか?」と問う。
    - 追加・削除があれば反映する。
 
 4. **大局的疑問の登録**
@@ -249,7 +269,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 
 5. **🆕 規模に応じた調査の深さの決定**
    - 偵察時に把握した**ファイル総数**を `recon-report.md` の冒頭に記録する。`.cc-rsg/state.json` に `total_files` として保存。
-   - **200 ファイル超**の場合は、利用者に AskUserQuestion で **depth モード**を選択させる:
+   - **200 ファイル超**の場合は、利用者に `user.ask` または通常チャットで **depth モード**を選択させる:
      - `comprehensive`: 現状の動作。全章詳細・MECE 完全・全 REF。**監査・規制対応など完全網羅が必要な場合のみ推奨**（数時間〜数日のコストを要する）
      - `outline`（**推奨デフォルト**）: 各レベルの entity を**表で全列挙** + Mermaid 図 + 各表末尾に「深掘り候補」リスト。詳細は Phase 6 後の対話で on-demand 生成。**通常用途に最適**
      - `interactive`: outline モードと同じ流れ + Phase 6 完了後も継続的に深掘り受付。**チームで継続参照する場合**
@@ -265,7 +285,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 ### このフェーズで気を付けること
 - 偵察は「浅く広く」が原則。詳細なロジック理解はPhase 3に委ねる。
 - ノイズ(node_modules, dist/, .git等)を除外しないと出力が爆発する。
-- 利用者がテンプレートを持参した場合は「Claudeが推奨と異なる」ことを指摘してもよいが、決定権は利用者にある。
+- 利用者がテンプレートを持参した場合は「メインエージェントの推奨と異なる」ことを指摘してもよいが、決定権は利用者にある。
 
 ---
 
@@ -277,7 +297,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 ### 動作手順
 
 1. **章ファイル命名規約の適用とスケルトン生成**
-   - 章ファイルは次の 3 種類のいずれかに該当します。Claude による自由な命名は禁止します。
+   - 章ファイルは次の 3 種類のいずれかに該当します。メインエージェントによる自由な命名は禁止します。
      - **標準章**（`kind: "standard"`）は `{NN}-{slug}.md` を使います。
        - `NN`: 2桁ゼロ埋めの章番号(`00`〜`99`)
        - `slug`: ASCII小文字 + 数字 + ハイフンのみ(例: `01-overview.md`, `04-oauth-oidc.md`)
@@ -479,7 +499,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
    - `state.json`を更新し、Phase 3へ進む。
 
 ### このフェーズで気を付けること
-- インベントリ抽出スクリプトはClaudeがその場で生成する。事前定義された汎用スクリプトでは言語固有の細部に対応できない。
+- まず同梱の `source-map.py` とその依存を使い、抽出漏れがある場合だけメインエージェントが対象言語固有の補完抽出を行う。
 - WBSの粒度設計はサブエージェント精度に直結する。迷ったら細かく分ける。
 - 利用者レビューを省略するとPhase 3で大量の手戻りが発生する。
 - **章ファイル命名規約は厳密に守ること**。`chapter2_architecture.md` や `第3章_認証.md` のような自由命名は不可。逸脱は `scripts/coverage-check.py` の検証で警告される。
@@ -517,7 +537,7 @@ WBS に基づき、章ごとに **実コードを読んでから本文を書く*
 
 #### STEP A 読み取ったソースの記録（必須。省略すると Phase 4 で不合格）
 
-章の `wbs.json.chapters[*].assigned_inventory_ids` に含まれるすべての INV について、**Read ツールで対応する実ソースファイルを読みます**。
+章の `wbs.json.chapters[*].assigned_inventory_ids` に含まれるすべての INV について、**`workspace.read` で対応する実ソースファイルを読みます**。
 
 読み取ったファイルのパスと行範囲を、**章冒頭の `## Sources Read` 節**に列挙します。
 
@@ -608,16 +628,19 @@ Sources Read には**最低 5 ファイル**を載せます。`coverage-check.py
 
 `critical` な質問にぶつかった場合は、当該節を `[BLOCKED: see Q-042]` のみで残します。Phase 5 での対話後に Phase 3 に戻って節を埋めます。
 
-#### STEP G 章ごとのサブエージェントへの委任（task ツールが利用できる場合に推奨）
+#### STEP G 章ごとのサブエージェントへの委任（独立委任機能が利用できる場合に推奨）
 
-`task` ツールを利用できる環境では、**各章を個別の `chapter-investigator` サブエージェントに委任します**。章の調査ごとに独立したコンテキストを使うことで、メインエージェントのコンテキストを圧迫せず、調査品質を高められます。
+実行ホストが `agent.delegate` 能力を提供する場合、**各章を個別の `chapter-investigator` サブエージェントに委任します**。各エージェントが独立したコンテキストで調査するため、メインエージェントのコンテキストを圧迫しません。ホスト固有の呼び出し名は `references/runtime-adapters.md` を参照して対応付けます。
 
-**サブエージェント呼び出しテンプレ:**
+カスタム `chapter-investigator` をホストから直接起動できない場合は、独立コンテキストを持つ汎用サブエージェントへ `references/subagent-prompt.md` の完全プロンプトを渡します。独立コンテキストを作れない機能は委任能力として扱いません。
+
+**委任要求の擬似形式:**
 
 ```
-task(
+agent.delegate(
   description="ch05 データモデルの調査",
-  prompt=\"\"\"
+  agent="chapter-investigator",
+  prompt="""
 あなたは第5章「データモデル」を担当する chapter-investigator です。
 
 対象 inventory_ids:
@@ -626,7 +649,7 @@ task(
 - INV-014 (User)
 - INV-015 (Role)
 
-対応する実ソース（Read ツールで読み取るファイル）
+対応する実ソース（workspace.read で読み取るファイル）
 - src/models/project.ts
 - src/models/issue.ts
 - src/models/user.ts
@@ -642,59 +665,28 @@ task(
 - Mermaid 図 1 個以上（ER 図）
 - ## Sources Read セクションに 5 ファイル以上
 
-完了時は、章で分かった要点と詳細な質問の一覧を返してください。
-メインエージェントは返された質問を questions.json に追加します。
+章本文は指定ファイルへ直接保存し、完了結果にはパス、要点、
+詳細な質問、BLOCKED 節を含めてください。
 
-goal.output_language == "ja" なら、章の本文、見出し、説明文、
+output_language == "ja" なら、章本文、見出し、説明文、
 詳細な質問の文面を日本語で書いてください。コードブロック、ファイルパス、
 JSON キー、[REF: ...] マーカー、固定見出し「## Sources Read」は
 英語のまま維持してください。
-\"\"\",
-  subagent_type="chapter-investigator"
+"""
 )
 ```
 
 **重要な制約**:
 
-- **必須。全章分の `task()` 呼び出しを同じアシスタントターンでまとめて発行し、並列実行します。**
-  Phase 3 の所要時間を左右する最重要ルールです。逐次実行にすると所要時間が必要な時間の **N 倍**に延びます。
+- **独立した章は同じ委任バッチで起動します。** `agent.delegate_many` またはホストが並列呼び出しをサポートする場合は、全章の要求を準備してから一括投入します。ホストがバッチ API を持たない場合は、完了を待たずに複数の `agent.delegate` を投入します。
+- **逐次委任に戻してよいのは**、ホストの明示的な同時実行上限が 1 の場合、または `agent.delegate` が利用できない場合だけです。逐次処理への変更理由を `state.json` に記録します。
+- 1 章につき 1 エージェントを原則とし、複数章を 1 つのサブエージェントへまとめません。
+- 各委任要求には担当章、`inventory_ids`、入力ファイル、出力ファイル、品質基準、出力言語をすべて含めます。
+- サブエージェントは `workspace.write` で章の下書きを直接保存します。戻り値には本文全体ではなく、パス、要点、質問、BLOCKED 節を返します。
+- メインエージェントは全結果を受け取り、詳細な質問を `questions.json` へ統合します。
+- プロンプトキャッシュは共有されない可能性があるため、サブエージェントはトークン消費が増えることを利用者に明示します。
 
-  **誤った例（逐次実行）**
-  ```
-  アシスタントターン 1: task("ch-02 ...")   ← 1 件だけ発行
-                         ← 実行結果を待つ
-  アシスタントターン 2: task("ch-03 ...")   ← 次の 1 件を発行
-                         ← 実行結果を待つ
-  アシスタントターン 3: task("ch-06 ...")
-                    ...
-  ```
-  この例ではすべてが逐次実行されます。`chapter-investigator` の所要時間が 1 章あたり 4 分で、全 8 章なら Phase 3 は約 32 分かかります。同時に実行するサブエージェントが 1 つなので、実行環境の並列枠を活用できません。
-
-  **正しい例（並列実行が必須）**
-  ```
-  アシスタントターン 1: task("ch-02 ...")
-                         task("ch-03 ...")
-                         task("ch-06 ...")
-                         task("ch-08 ...")
-                         task("ch-11 ...")
-                         ...（各章につき 1 回の task() を連続して発行）
-                         ← 処理を実行環境に渡し、追加の計画や記述はここで止める
-  実行結果のターン 1 回で、全 N 件の結果を一括で受け取る
-  ```
-  同じアシスタントターン内で、章ごとに `task()` を 1 回ずつ連続して呼び出します。途中に説明文や `thought` 形式の記述、部分的な書き込みは挟みません。呼び出し後は制御を実行環境へ渡します。実行環境は並列に処理し、完了した全件の結果をまとめて返します。
-
-  同時実行数が 5 で全 8 章の場合、約 4 分の処理が 2 回で、合計は約 8 分です。逐次実行での 32 分から短縮されます。**経過時間はおおむね `1 / 同時実行数` に比例します**。
-
-  **`task()` 発行前の確認**
-  今回の Phase 3 で調査する**すべての章**のプロンプトが準備できているか確認します。不足分を書き終えてから一括で発行します。1 件だけ試しに発行して結果を待つと、逐次処理になります。
-
-  **実行環境の並列処理**。Claude Code の `Task` ツールは自身の同時実行枠の範囲でサブエージェントを並列に起動します。他の実行環境に組み込む場合も、実行側で逐次処理されないよう、サブエージェントの並列枠を設定します。
-
-- **プロンプトキャッシュは共有されません**。各サブエージェントが独立した LLM コンテキストを持つため、トークン消費はメインエージェントの 5～10 倍です。
-- **サブエージェントは Write ツールで章の下書きを直接保存します**。本文はファイルに書き、タスク結果には含めません。メインエージェントは戻り値を読み、詳細な質問を `questions.json` に追加します。
-- **各章につき `task()` を 1 回呼び出します**。すべての章を 1 回の `task` 呼び出しにまとめると、章ごとにコンテキストを分離できません。
-
-**`task` ツールが利用できない場合**、メインエージェントが各章の STEP A～F を実施します。
+**`agent.delegate` が利用できない場合**、メインエージェントが各章の STEP A～F を逐次実施します。この場合も品質基準と成果物形式は変えません。
 
 ---
 
@@ -710,7 +702,7 @@ JSON キー、[REF: ...] マーカー、固定見出し「## Sources Read」は
 2. **ファイル検索と `rg` で対象項目を抽出**する。ルート、型、コンポーネント、データスキーマ、依存関係は実際のディレクトリ構成に合わせて探索する。
 3. 抽出結果を **Markdown 表として全列挙**。漏らさない。1 entity = 1 行
 4. 各セルに **Confidence ラベル**（🟢 VERIFIED / 🟡 INFERRED / 🔴 ASSUMED）を必ず付与
-   - 🟢 対象エンティティのファイルを Read ツールで読んで確認済み
+   - 🟢 対象エンティティのファイルを `workspace.read` で読んで確認済み
    - 🟡: `grep` ヒットのみ確認、本文は未読
    - 🔴: フレームワーク典型挙動からの推測
 5. 概要列は 1 行（80 文字以内）。**詳細ロジックは書かない** — 深掘りは Layer 3 で
@@ -802,7 +794,7 @@ outline モードでは:
      3. Sources Read に追加し、`[REF:]` を増やし、本文を厚くする
      4. 再度 coverage-check.py を実行
    - `user_custom` の章が欠けている場合や本文が空の場合も、同じように Phase 3 に戻します。`wbs.json.chapters[].source_intent` と関連する Phase 5 の対話の回答に基づいて章を書きます。
-   - 繰り返しは**最大 3 回**です。`kind: "standard"` の章が 3 回試しても失敗する場合は、`99-unresolved.md` に「品質基準未達」と記録して続行します。`kind: "user_custom"` の章が失敗した場合は、`AskUserQuestion` で利用者に、(a) 再試行の継続、(b) 範囲の縮小、(c) 成果物の明示的な取り下げのいずれかを確認します。無断で `99-unresolved.md` に移しません。
+   - 繰り返しは**最大 3 回**です。`kind: "standard"` の章が 3 回試しても失敗する場合は、`99-unresolved.md` に「品質基準未達」と記録して続行します。`kind: "user_custom"` の章が失敗した場合は、`user.ask` または通常チャットで利用者に、(a) 再試行の継続、(b) 範囲の縮小、(c) 成果物の明示的な取り下げのいずれかを確認します。無断で `99-unresolved.md` に移しません。
 
 4. **クロスリファレンス検証**
    - 章間で同一概念に対する記述が矛盾していないかチェック。
@@ -838,7 +830,7 @@ outline モードでは:
 
 #### 第1段: 全体像提示（必須・1回）
 
-`ask_user_question` で **1問** だけ提示:
+`user.ask` または通常チャットで **1問** だけ提示:
 
 ```
 未解決疑問の総数: N 件
@@ -858,7 +850,7 @@ choices: `["すべて回答", "critical のみ", "推測で省略"]`、allow_fre
 第1段で「すべて」または「critical のみ」を選んだ場合、critical な疑問を関連クラスタにまとめて提示。
 **最低 3 クラスタ** を作成（クラスタが足りない場合は中粒度で分割）。
 
-各クラスタは `ask_user_question` で1問として提示:
+各クラスタを `user.ask` または通常チャットで1問として提示:
 ```
 業務ルールクラスタ A（#Q-005, #Q-008, #Q-012）
 これらは購入フロー周辺の疑問です。
@@ -871,7 +863,7 @@ choices: `["すべて回答", "critical のみ", "推測で省略"]`、allow_fre
 
 #### 第3段: 個別対話（残り全疑問）
 
-各疑問について `ask_user_question` で個別提示:
+各疑問について `user.ask` または通常チャットで個別提示します。
 
 - **question**: 該当コード抜粋 + 暫定仮定 + リスク
 - **choices**: `["推測でOK（仕様書に反映）", "正解を入力", "SMEに確認が必要なのでスキップ", "永遠に確定できない（abandoned）"]`
@@ -906,7 +898,7 @@ choices: `["すべて回答", "critical のみ", "推測で省略"]`、allow_fre
 
 ### 再偵察（必要時のみ）
 
-回答を受けて追加調査が必要になった場合は、Phase 3 の追加手順として Read ツールで該当コードを読み直し、章を更新します。
+回答を受けて追加調査が必要になった場合は、Phase 3 の追加手順として `workspace.read` で該当コードを読み直し、章を更新します。
 
 ### Phase 5 完了判定
 
@@ -919,14 +911,14 @@ choices: `["すべて回答", "critical のみ", "推測で省略"]`、allow_fre
 
 Phase 5 では対話を実際に行います。次のいずれかに該当する場合、`phase_5.status: "complete"` を記録してはいけません。
 - `questions.json` 内の質問のうち 20% 以上が `status: "open"`。
-- Phase 5 で `AskUserQuestion` を 1 回も呼び出していない。
+- Phase 5 で `user.ask` または通常チャットによる質問を 1 回もしていない。
 - `questions.json` で `answer` に値が入った質問が 1 件もない。
 
 いずれも自動的に Phase 5 の失敗となります。Phase 6 には進まず、3 段階の対話をやり直します。
 
 Phase 5 を完了する前に、以下を必ず確認します。
 1. 全質問数と `open` の件数を数えます。`open / total > 0.2` なら対話を続けます。
-2. 少なくとも **Stage 1 の全体像**と **Stage 2 の重大な質問グループ**を、`AskUserQuestion` で利用者に提示したことを確認します。残りは Stage 3 で個別に尋ねます。内部メモや `state.json.phase_5.user_feedback` の文字列で対話を代替することはできません。
+2. 少なくとも **Stage 1 の全体像**と **Stage 2 の重大な質問グループ**を、`user.ask` または通常チャットで利用者に提示したことを確認します。残りは Stage 3 で個別に尋ねます。内部メモや `state.json.phase_5.user_feedback` の文字列で対話を代替することはできません。
 3. 質問ごとに `answered_by`（利用者の回答かエージェントの推測か）と `answered_at`（実際の UTC 時刻）を記録します。対話せずに 50 件まとめて `answered` にすることは規約違反です。
 
 Phase 6 で依頼内容と成果物を照合する際、これらの条件をもう一度検証します。失敗した場合は Phase 5 に戻ります。
@@ -997,9 +989,9 @@ Phase 6 で依頼内容と成果物を照合する際、これらの条件をも
      - Phase 6 完了時の `current_phase` は必ず `6` です。`phase_6.status: "complete"` なのに `2` などの以前の値なら、順序を守らず進んだことを示すため、Phase 6 は不合格です。
      - 0～6 の各 `i` で `phase_i.status == "complete"` の場合、`j < i` を満たすすべての `phase_j.status` も `"complete"` でなければなりません。フェーズの省略は禁止です。
      - `session_history[]` は必須で、空にできません。存在しない場合や空の場合は、フェーズ遷移が一度も記録されておらず、規約違反です。
-     - Phase 5 の省略防止条件を確認します。`questions.json` の `open` が 20% 以下で、Phase 5 の `AskUserQuestion` が 1 回以上、`answer` を持つ質問が 1 件以上です。
+     - Phase 5 の省略防止条件を確認します。`questions.json` の `open` が 20% 以下で、Phase 5 の `user.ask` または通常チャットによる質問が 1 回以上、`answer` を持つ質問が 1 件以上です。
    - 一つでも検証に失敗した場合は Phase 6 を完了にしません。該当章を再開し（`wbs.json.chapters[].status = "pending"`）、状況に応じて Phase 3 または Phase 5 に戻ります。全件合格するまで繰り返します。
-   - Phase 3／4 を追加で繰り返しても、ソースコードで裏付けられないなどの理由で `user_custom` の章を納品できない場合は、`AskUserQuestion` で利用者に取り下げを明示的に承認してもらいます。利用者が明示的に取り下げたときのみ、そのファイルの省略が可能です。判断と理由を `state.json.phase_6.user_opt_outs[]` に記録します。
+   - Phase 3／4 を追加で繰り返しても、ソースコードで裏付けられないなどの理由で `user_custom` の章を納品できない場合は、`user.ask` または通常チャットで利用者に取り下げを明示的に承認してもらいます。利用者が明示的に取り下げたときのみ、そのファイルの省略が可能です。判断と理由を `state.json.phase_6.user_opt_outs[]` に記録します。
 
 7. **`state.json` のタイムスタンプ**
    - `state.json.session_history[]` の全項目と、すべての `last_updated`、`completed_at`、`timestamp` には、書き込み時に取得した実際の UTC タイムスタンプを使用します（例として `date -u +%FT%TZ`）。すべてのイベントに `2026-01-01T00:00:00Z` のような仮の値を使うと、事後検証ができなくなるため禁止します。
@@ -1053,7 +1045,7 @@ deep-dive を終了する場合は「終了」「完了」「これで OK」と�
 
 該当の深掘り対象が確定したら:
 
-1. `chapter-investigator` サブエージェントを `task` ツールで起動
+1. `agent.delegate` で `chapter-investigator` を起動する。利用できない場合はメインエージェントが同じ手順を実施する。
 2. サブエージェントへの prompt:
    - 対象 entity / 候補の ID と概要
    - 該当する実コードファイル一覧
@@ -1142,7 +1134,7 @@ open → asked → answered
 
 ### サブエージェントへのプロンプトテンプレート(スケルトン)
 
-Phase 3 で Task ツールに渡すプロンプトの骨組みです。完全版は `references/subagent-prompt.md` を参照してください。
+Phase 3 で `agent.delegate` を通じて渡すプロンプトの骨組みです。完全版は `references/subagent-prompt.md` を参照してください。
 
 ```
 あなたは仕様書の特定章を担当する調査エージェントです。
@@ -1279,6 +1271,7 @@ What would you like to do?
 - `references/verification-checklists.md` は Phase 4 で使う検証チェックリストです。
 - `references/subagent-prompt.md` は Phase 3 で使うサブエージェント用プロンプトの完全版です。
 - `references/outline-tables.md` はJavaScript／TypeScript のアウトライン概要表の定義です。
+- `references/runtime-adapters.md` は共通能力を Claude Code、GitHub Copilot、Codex、Antigravity などの実行ホストへ対応付けるガイドです。
 
 ### `templates/`配下
 
@@ -1300,8 +1293,10 @@ What would you like to do?
 
 ### スキル本体(配布時)
 
+実行ホストが検出するスキル配置（Claude Code では `.claude/skills/`、GitHub Copilot では対応する共有スキルパスなど）の直下を示します。具体的な配置先はホストに合わせます。
+
 ```
-.claude/skills/cc-rsg/
+<installed-agent-skills>/cc-rsg/
 ├── SKILL.md                          （このファイル）
 ├── agents/
 │   └── chapter-investigator.md
@@ -1311,7 +1306,8 @@ What would you like to do?
 │   ├── question-categories.md
 │   ├── verification-checklists.md
 │   ├── subagent-prompt.md
-│   └── outline-tables.md
+│   ├── outline-tables.md
+│   └── runtime-adapters.md
 ├── templates/
 │   ├── web-app.md
 │   ├── batch-system.md
@@ -1355,7 +1351,7 @@ What would you like to do?
 ## 実装上の重要原則
 
 ### 正直さを最優先とする
-綺麗で完成度の高い仕様書よりも、正直で穴が見えている仕様書のほうが実務的価値が高い。Claudeが推測した部分とコードから確実に言える部分を明確に区別し、`abandoned`疑問は「未確定事項」として明示する。
+綺麗で完成度の高い仕様書よりも、正直で穴が見えている仕様書のほうが実務的価値が高い。エージェントが推測した部分とコードから確実に言える部分を明確に区別し、`abandoned`疑問は「未確定事項」として明示する。
 
 ### トレーサビリティを担保する
 各記述がソースコードのどの位置に由来するかを必ず行番号付きで追跡可能にする。これはKDM(Knowledge Discovery Metamodel)のSourceパッケージ思想を継承するものであり、メンテナンス担当者が後から検証できる仕様書の必須要件である。
@@ -1390,6 +1386,10 @@ What would you like to do?
 
 ## バージョンと変更履歴
 
+- v0.7.1（2026-12-10）。複数のエージェント実行環境で同じ処理を行えるよう、実行ホスト固有のツール名を共通能力へ一般化。
+  - **実行ホストの共通契約**。`agent.delegate`、`user.ask`、`workspace.read` などの意味ベース能力を導入し、製品固有のツール名を `references/runtime-adapters.md` に隔離。
+  - **委任処理の移植性**。`Task/task()` 固定の手順を廃止し、独立コンテキストを持つ任意のサブエージェントへ `references/subagent-prompt.md` を渡せるよう変更。利用できない場合の逐次フォールバックを明文化。
+  - **対話処理の移植性**。選択型 UI と通常チャットを同等の `user.ask` として扱い、対話実施の証跡要件を維持。
 - v0.6.1（2026-12-10）。Phase 0 のスキル配置をフルコピーからシンボリックリンクへ変更。
   - **Phase 0 でのスキル一式の配置**。`.cc-rsg/skill` をインストール済みスキル `<skill_dir>` への絶対シンボリックリンクにし、再開時もリンク先を冪等に更新するよう変更。過去のコピー済みディレクトリは生成物としてリンクへ置き換える。後続の `.cc-rsg/skill/...` 参照パスは変更しない。
 - v0.6.0（2026-06-29）。外部からの報告に基づき、自動処理パイプラインを修正。

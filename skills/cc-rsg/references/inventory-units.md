@@ -2,7 +2,7 @@
 
 Phase 2でインベントリ抽出を行う際の、JavaScript／TypeScript と Node.js の典型単位定義集。
 
-このドキュメントは、対象コードベースから「何を全件列挙すべきか」をClaudeが判断するための参照ドキュメントである。Phase 4のインベントリベース検証で「全件カバー」を確認する基準となる。
+このドキュメントは、対象コードベースから「何を全件列挙すべきか」をメインエージェントが判断するための参照ドキュメントである。Phase 4のインベントリベース検証で「全件カバー」を確認する基準となる。
 
 ## 目次
 
@@ -12,7 +12,7 @@ Phase 2でインベントリ抽出を行う際の、JavaScript／TypeScript と 
   - [Expo / React Native 固有](#expo--react-native-固有)
 - [関連資料とモノレポ](#関連資料とモノレポ)
 - [カスタマイズと拡張](#カスタマイズと拡張)
-- [抽出時のClaudeへの指示要約](#抽出時のclaudeへの指示要約)
+- [抽出時のメインエージェント向け指示要約](#抽出時のメインエージェント向け指示要約)
 
 ---
 
@@ -207,7 +207,7 @@ cat eas.json 2>/dev/null | grep -E '"(development|preview|production)"'
 
 ---
 
-## 抽出時のClaudeへの指示要約
+## 抽出時のメインエージェント向け指示要約
 
 1. **まず `python3 .cc-rsg/skill/scripts/source-map.py --target <root>` を実行する**。これでエクスポートや設定ファイルなどのソースユニット (SRC-NNNN) が自動抽出され、`.cc-rsg/source-map.json` に保存される。
 2. 対象パッケージと採用フレームワークを特定する（`recon-report.md` から）。

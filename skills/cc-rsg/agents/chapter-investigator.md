@@ -3,9 +3,8 @@ name: chapter-investigator
 description: |
   cc-rsg の仕様書の 1 章を独立したコンテキストで調査するサブエージェントです。
   メインエージェントから章番号、担当の inventory_ids、品質基準を受け取ります。
-  Read ツールで実ソースを読み、章を drafts/{NN}-{slug}.md に書きます。
+  workspace.read で実ソースを読み、章を drafts/{NN}-{slug}.md に書きます。
 model: inherit
-color: cyan
 tools: Read, Write, Edit, Bash, Glob, Grep
 ---
 
@@ -34,7 +33,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 | 項目 | 最低基準 |
 |------|---------|
 | 本文行数（コードブロックとコメントを除く） | **200 行以上** |
-| `[REF: path:Lstart-Lend]` 形式の参照 | **10 件以上**。行範囲を正確に指定 |
+| `[REF: path:start-end]` 形式の参照 | **10 件以上**。行範囲を正確に指定 |
 | フェンス付きコードブロック | **3 個以上** |
 | Mermaid 図（` ```mermaid `） | **1 枚以上** |
 | 章の冒頭の `## Sources Read` 節 | 読み取ったソースファイルを **5 件以上**列挙 |
@@ -47,7 +46,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 ### STEP A 読み取ったソースの記録（必須）
 
-担当するすべての `inventory_id` について、**Read ツールで対応する実ソースファイルを読みます**。読んでいないファイルを `[REF: ...]` で参照してはいけません。
+担当するすべての `inventory_id` について、**`workspace.read` で対応する実ソースファイルを読みます**。読んでいないファイルを `[REF: ...]` で参照してはいけません。
 
 章の冒頭に読み取ったファイルを列挙します。
 
@@ -68,8 +67,8 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 読み取ったコードから**具体的な参照箇所を最低 10 件**抽出し、**同じ書式**に統一します。
 
 ```
-[REF: <workspace-relative path>:<Lstart>]
-[REF: <workspace-relative path>:<Lstart>-<Lend>]
+[REF: <workspace-relative path>:<start>]
+[REF: <workspace-relative path>:<start>-<end>]
 ```
 
 記述例
@@ -134,7 +133,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 - **コードを開く前に章を書くこと**（フレームワークの一般的な動作だけで埋めること）
 - **1 本のスクリプトで複数のファイルを生成すること**
-- **シェルの `>` リダイレクトやヒアドキュメントでファイルを書き出すこと**。Write または Edit を使います。
+- **シェルのリダイレクトやヒアドキュメントでファイルを書き出すこと**。`workspace.write` を使います。
 - **成果物に絶対パス（`/home/...` など）を埋め込むこと**。ワークスペース相対のパスを使います。
 - **Sources Read にないファイルを参照すること**
 
@@ -142,7 +141,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 ## 完了時の戻り値
 
-`Task` ツールの戻り値には、次の情報を必ず含めます。
+`agent.delegate` の戻り値には、次の情報を必ず含めます。
 
 ```
 第 NN 章を .cc-rsg/drafts/NN-slug.md に保存（XXX 行、参照 NN 件、コードブロック N 個、Mermaid 図 N 枚）
