@@ -6,26 +6,20 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 
 # cc-rsg (Claude Code Reverse Spec Generator)
 
-既存の JavaScript／TypeScript コードベース(レガシーまたは現役を問わず)から、メンテナンス担当者あるいは納品先顧客に向けた仕様書を逆生成するスキル。Node.js のサービス、Web アプリ、バッチ、ライブラリを扱います。
+既存の JavaScript／TypeScript コードベース(レガシーまたは現役を問わず)から、メンテナンス担当者に向けた仕様書を逆生成するスキル。Node.js のサービス、Web アプリ、バッチ、ライブラリを扱います。
 
 「コードから仕様へ」を扱うスキルです。仕様駆動開発（Spec Driven Development）の `cc-sdd` とは逆方向を扱い、同じ系譜に属します。
 
 > **🌐 出力言語の方針。既定は英語で、日本語も選択できます。**
 >
-> `goal.json.output_language` の既定値は `"en"` です。親ハーネスから
+> `goal.json.output_language` の既定値は `"ja"` です。親ハーネスから
 > 利用者の UI 言語が渡された場合はそれを初期選択に反映します。Phase 0 で
 > 利用者に確認し、以後の**すべての成果物は
-> `output_language` に従います**。en（既定）は英語、ja は日本語です。
+> `output_language` に従います**。ja（既定）は日本語、en は英語です。
 >
 > 内部マーカー、JSON キー、ファイル名（ASCII スラッグ）、`[REF: ...]`、
 > `[CONFIDENCE: ...]`、列挙値、固定見出し `## Sources Read` は、
-> `output_language` にかかわらず**英語のまま維持します**。上流版の
-> スキル一式（SKILL.md、`agents/`、`variants/`、`templates/`、`references/`、
-> `scripts/` の docstring やメッセージ）は英語を原文とします。
-> `output_language == "ja"` の場合は、成果物の文面（章本文、
-> AskUserQuestion の質問文、進捗メッセージなど）を日本語で生成します。
-> 機械可読要素はすべて原文のまま維持します。
-
+> `output_language` にかかわらず**英語のまま維持します**
 ---
 
 ## 設計原則
@@ -42,7 +36,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 8. **対話プロトコルはClaudeが自動駆動する**: 選択肢提示を基本とし、自由入力は余白として用意。AskUserQuestion等の選択型UIを最大限活用する。
 9. **回答不能な疑問は`abandoned`としてマークする**: 最終仕様書に「未確定事項」として明示的に記載する。隠さない。
 10. **二重消費者対応はゴール定義で1つに絞る**: 複数ビューが必要なら再起動で対応する。
-11. **出力言語は Phase 0 で選択する（English / 日本語）。既定は英語**。最初の対話は英語、日本語の順で両方を提示します。既定の選択肢は親ハーネスの初期プロンプトで渡された UI 言語に従い、ヒントがなければ `"en"` を使います。回答は `.cc-rsg/goal.json` の `output_language`（`"en"` または `"ja"`）に保存します。その後の自然言語出力（AskUserQuestion の質問文と選択肢、進捗メッセージ、確認の要約、仕様書本文と章タイトル、`questions.json` の `body` と `answer`、Phase 4 の検証レポート、再開メッセージ）には選択された言語を使います。状態キー（`current_phase` など）、ID（`Q-XXX` / `INV-XXX`）、ファイル名（ASCII スラッグ）、`[REF: file:lines]`、`[CONFIDENCE: HIGH|MED|LOW]`、`[ASK SME]`、`[ASSUMED: ...]`、`[BLOCKED: ...]` のマーカー名、`goal.json` の列挙値（`primary_reader: "maintenance_developer"` など）は、`output_language` にかかわらず英語のまま維持します。`coverage-check.py` が照合する固定見出し `## Sources Read` も英語のまま維持します。上流版のスキル一式（本ファイル、`agents/`、`variants/`、`templates/*.md`、`references/*.md`、`scripts/*.py` の docstring やメッセージ）は英語を原文とします。`output_language == "ja"` の場合、エージェントは機械可読要素をそのまま残し、章本文や質問文、進捗メッセージなどを日本語で生成します。
+11. **出力言語は Phase 0 で選択する（日本語/英語）。既定は日本語**。既定の選択肢は親ハーネスの初期プロンプトで渡された UI 言語に従い、ヒントがなければ `"ja"` を使います。回答は `.cc-rsg/goal.json` の `output_language`（`"en"` または `"ja"`）に保存します。その後の自然言語出力（AskUserQuestion の質問文と選択肢、進捗メッセージ、確認の要約、仕様書本文と章タイトル、`questions.json` の `body` と `answer`、Phase 4 の検証レポート、再開メッセージ）には選択された言語を使います。状態キー（`current_phase` など）、ID（`Q-XXX` / `INV-XXX`）、ファイル名（ASCII スラッグ）、`[REF: file:lines]`、`[CONFIDENCE: HIGH|MED|LOW]`、`[ASK SME]`、`[ASSUMED: ...]`、`[BLOCKED: ...]` のマーカー名、`goal.json` の列挙値（`primary_reader: "maintenance_developer"` など）は、`output_language` にかかわらず英語のまま維持します。`coverage-check.py` が照合する固定見出し `## Sources Read` も英語のまま維持します。上流版のスキル一式（本ファイル、`agents/`、`variants/`、`templates/*.md`、`references/*.md`、`scripts/*.py` の docstring やメッセージ）は英語を原文とします。`output_language == "ja"` の場合、エージェントは機械可読要素をそのまま残し、章本文や質問文、進捗メッセージなどを日本語で生成します。
 
 ---
 
@@ -103,29 +97,33 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 
 2. **状態ディレクトリの初期化**
    - `.cc-rsg/`ディレクトリを作成。
-   - **スキル一式を `.cc-rsg/skill/` にコピーする**。この文書の補助スクリプトや参照資料は `.cc-rsg/skill/...` を経由します（例として `python3 .cc-rsg/skill/scripts/source-map.py ...` や `.cc-rsg/skill/references/outline-tables.md`）。参照先を利用できるよう、Phase 0 の開始時にこのスキルの `scripts/`、`references/`、`templates/`、`agents/` を対象リポジトリの作業ディレクトリにある `.cc-rsg/skill/` へコピーします。
+   - **`.cc-rsg/skill` をインストール済みスキルへのシンボリックリンクにする**。この文書の補助スクリプトや参照資料は `.cc-rsg/skill/...` を経由します（例として `python3 .cc-rsg/skill/scripts/source-map.py ...` や `.cc-rsg/skill/references/outline-tables.md`）。Phase 0 の開始時に、対象リポジトリ内の参照パスを固定したうえで、ファイル本体の重複配置を避けます。
      ```bash
-     mkdir -p .cc-rsg/skill
-     cp -r <skill_dir>/{scripts,references,templates,agents} .cc-rsg/skill/
+     mkdir -p .cc-rsg
+     if [[ -e .cc-rsg/skill && ! -L .cc-rsg/skill ]]; then
+       rm -rf .cc-rsg/skill
+     fi
+     ln -sfn "$(realpath <skill_dir>)" .cc-rsg/skill
+     test -d .cc-rsg/skill/scripts
      ```
-     `<skill_dir>` はこの SKILL.md があるインストール先のルートです。コピーは冪等で、再開時に実行しても配置済みの一式を更新するだけです。この手順を省くと、各フェーズで最初のスクリプト実行が「No such file or directory」で失敗します。
-   - 既存の `.cc-rsg/state.json` がある場合は再開モードに進みます（後述の「状態管理と再開」を参照）。再インストールや更新に備え、再開時にも上のコピーを行ってから続行します。
+     `<skill_dir>` はこの SKILL.md があるインストール先のルートです。既存の通常ディレクトリは過去にコピーされたスキル一式とみなし、リンクへ置き換えます。既存リンクは `ln -sfn` で更新されるため、再開時に再実行しても安全です。最後の検査が失敗する場合は `<skill_dir>` を修正します。この手順を省くと、各フェーズで最初のスクリプト実行が「No such file or directory」で失敗します。
+   - 既存の `.cc-rsg/state.json` がある場合は再開モードに進みます（後述の「状態管理と再開」を参照）。スキルのインストール場所に変更がある場合も、再開時に上のリンク更新を行ってから続行します。
 
 3. **出力言語の選択**
 
    - 利用者の希望言語を確認する前の**この手順に限り**、質問文と選択肢を英語と日本語で提示します。
    - `AskUserQuestion` に次の内容を渡します。
      - 質問文 `Select the output language for the dialogue and the generated specs / 対話と生成ドキュメントの出力言語を選択してください`
-     - 選択肢（**順序は固定。既定は英語**）
-       1. `English`
-       2. `日本語 (Japanese)`
+     - 選択肢（**順序は固定。既定は日本語**）
+       1. `日本語 (Japanese)`
+       2. `英語 (English)`
      - `allow_multiple = false`、`allow_free_text = false`
    - 選択されたラベルを `output_language` に変換します。`English` は `"en"`、`日本語 (Japanese)` は `"ja"` です。他の回答と合わせて `goal.json` に保存します。
-   - **既定の方針（英語）**。利用者が強調表示された選択肢を変更せず送信した場合は、cc-rsg 上流版の方針に従い、回答を `"en"` とします。
+   - **既定の方針（日本語）**。利用者が強調表示された選択肢を変更せず送信した場合は、cc-rsg 上流版の方針に従い、回答を `"ja"` とします。
    - **親ハーネスのヒントの優先順位**。初期プロンプトに `userUiLanguage` があれば、**最初に強調表示する選択肢**に反映します（`en` は `English`、`ja` は `日本語 (Japanese)`）。利用者が明示的に選んだ回答を優先します。
      1. この手順で利用者が明示的に選んだ回答（最優先）
      2. 親ハーネスの初期プロンプトで渡された `userUiLanguage`
-     3. 固定の既定値 `"en"`（最低優先）
+     3. 固定の既定値 `"ja"`（最低優先）
    - **手順 4 以降の自然言語出力**（`AskUserQuestion` の質問文と選択肢、確認の要約、章タイトル、仕様書本文、`questions.json` の本文など）は、ここで選んだ言語で生成します（設計原則 11 を参照）。
    - **再開モード**では、既存の `.cc-rsg/goal.json` から `output_language` を読み、この手順を省略します。
 
@@ -185,7 +183,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 
    ```json
    {
-     "output_language": "en",
+     "output_language": "ja",
      "primary_reader": "maintenance_developer",
      "reader_action": "code_change",
      "granularity": "medium",
@@ -221,8 +219,8 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
    - ファイルツリーの構造(深さ3〜4程度に制限、ノイズ除外)
    - パッケージ設定（`package.json`、ロックファイル、ワークスペース設定）と TypeScript 設定（`tsconfig.json`）
    - エントリーポイント候補（`package.json` の `scripts`・`exports`・`main`・`bin`、ルーティング定義など）
-   - 既存ドキュメント(`README.md`, `docs/`, `wiki`等)
-   - ビルド・デプロイ設定(`Dockerfile`, `Makefile`, CI設定等)
+   - 既存ドキュメント(`README.md`,`.kiro/steering/*.md`, `.kiro/principles/*.md`等)
+   - ビルド・デプロイ設定(`Dockerfile`, `docker-compose.yml`, `scripts/*.sh`, CI設定等)
    - JavaScript／TypeScript のファイル数と推定行数、採用フレームワーク。依存パッケージや生成したビルド成果物は集計から除外する
 
 2. **テンプレート候補の提示**
@@ -266,7 +264,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 
 ### このフェーズで気を付けること
 - 偵察は「浅く広く」が原則。詳細なロジック理解はPhase 3に委ねる。
-- ノイズ(node_modules, vendor, .git等)を除外しないと出力が爆発する。
+- ノイズ(node_modules, dist/, .git等)を除外しないと出力が爆発する。
 - 利用者がテンプレートを持参した場合は「Claudeが推奨と異なる」ことを指摘してもよいが、決定権は利用者にある。
 
 ---
@@ -367,7 +365,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
    ...
    ```
 
-   もっともらしい表でも、この例では `src/models/issue.ts` を読んでいません。🟡 は grep による検出のみで、本文を読んでいないことを表します。Phase 2 でこうした判断を示さず、Phase 3 で実際の `view` 結果に基づいて表を埋めます。
+   もっともらしい表でも、この例では `issue.rb` を読んでいません。🟡 は grep による検出のみで、本文を読んでいないことを表します。Phase 2 でこうした判断を示さず、Phase 3 で実際の `view` 結果に基づいて表を埋めます。
 
 2. **WBSの作成**
    - 各章を埋めるためのサブタスクを定義する。1サブタスク=1サブエージェントの想定。
@@ -481,7 +479,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
    - `state.json`を更新し、Phase 3へ進む。
 
 ### このフェーズで気を付けること
-- `source-map.py` の結果を起点に、採用フレームワーク固有の単位を `references/inventory-units.md` のパターンで補う。
+- インベントリ抽出スクリプトはClaudeがその場で生成する。事前定義された汎用スクリプトでは言語固有の細部に対応できない。
 - WBSの粒度設計はサブエージェント精度に直結する。迷ったら細かく分ける。
 - 利用者レビューを省略するとPhase 3で大量の手戻りが発生する。
 - **章ファイル命名規約は厳密に守ること**。`chapter2_architecture.md` や `第3章_認証.md` のような自由命名は不可。逸脱は `scripts/coverage-check.py` の検証で警告される。
@@ -1392,8 +1390,10 @@ What would you like to do?
 
 ## バージョンと変更履歴
 
+- v0.6.1（2026-12-10）。Phase 0 のスキル配置をフルコピーからシンボリックリンクへ変更。
+  - **Phase 0 でのスキル一式の配置**。`.cc-rsg/skill` をインストール済みスキル `<skill_dir>` への絶対シンボリックリンクにし、再開時もリンク先を冪等に更新するよう変更。過去のコピー済みディレクトリは生成物としてリンクへ置き換える。後続の `.cc-rsg/skill/...` 参照パスは変更しない。
 - v0.6.0（2026-06-29）。外部からの報告に基づき、自動処理パイプラインを修正。
-  - **Phase 0 でのスキル一式の配置**。Phase 0 の手順 2 に `.cc-rsg/skill/` へのコピー（`cp -r <skill_dir>/{scripts,references,templates,agents} .cc-rsg/skill/`）を追加。文書全体で `.cc-rsg/skill/...` を通じて補助スクリプトや参照資料を使っていたが、ディレクトリの作成手順がなかったため各フェーズの初回スクリプト実行が「No such file or directory」で失敗していた。
+  - **Phase 0 でのスキル一式のコピー**。Phase 0 の手順 2 に `.cc-rsg/skill/` へのコピー（`cp -r <skill_dir>/{scripts,references,templates,agents} .cc-rsg/skill/`）を追加。文書全体で `.cc-rsg/skill/...` を通じて補助スクリプトや参照資料を使っていたが、ディレクトリの作成手順がなかったため各フェーズの初回スクリプト実行が「No such file or directory」で失敗していた。
   - **`[REF:]` のプレースホルダーの統一**。Phase 3 の STEP B とサブエージェント用プロンプトの `<Lstart>`／`Lstart-Lend` は、先頭の `L` を禁じる書式と矛盾していた。そのとおりに書かれた `[REF: file:L42-56]` を `REF_RE` が拒否し、MECE の網羅率が通知なく 0 になっていた。プレースホルダーを数字のみの `<start>`／`start-end` に揃え、パーサーの厳格さは維持した。
   - **`coverage-check.py` の Sources Read の件数集計**。`## Sources Read` と箇条書きの間に空行が 1 行あっても、節の終わりと見なさないよう修正。従来は標準的な Markdown の書式で空行を挟むと `sources_read_count` が 0 になっていた。節は次の見出しで終了する。
 - v0.5.0（2026-06-15）。依頼と納品内容の照合を必須化し、試行後の品質基準を強化。
