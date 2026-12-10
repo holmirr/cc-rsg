@@ -17,11 +17,11 @@ task(
 - INV-015 (Role)
 
 対応する実ソース（Read ツールで読むこと）
-- app/models/project.rb
-- app/models/issue.rb
-- app/models/user.rb
-- app/models/role.rb
-- db/schema.rb（関連部分）
+- src/models/project.ts
+- src/models/issue.ts
+- src/models/user.ts
+- src/models/role.ts
+- prisma/schema.prisma（関連部分）
 
 下書きの出力先は .cc-rsg/drafts/05-data-model.md です。
 

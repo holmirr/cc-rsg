@@ -74,7 +74,7 @@ Phase 3でTaskツールを介して並列起動するサブエージェントへ
     "id": "INV-042",
     "type": "class",
     "name": "UserDeactivationJob",
-    "file": "src/jobs/UserDeactivationJob.php",
+    "file": "src/jobs/user-deactivation.ts",
     "line": 12
   },
   ...
@@ -87,7 +87,7 @@ Phase 3でTaskツールを介して並列起動するサブエージェントへ
 2. 必要に応じて Grep / Glob で関連コードを探索する。
 3. 章本文を Markdown で生成する。
 4. 各記述には [REF: file:lines] 形式で行番号付き参照を付ける。
-   - 例: 「ユーザーは退会後30日で物理削除される [REF: src/jobs/UserDeactivationJob.php:34-42]」
+   - 例: 「ユーザーは退会後30日で物理削除される [REF: src/jobs/user-deactivation.ts:34-42]」
 5. 不確実性は隠蔽せず、以下マーカーを使用する。
    - [CONFIDENCE: HIGH]   コードから確実に言える
    - [CONFIDENCE: MED]    複数解釈の可能性があるが最有力解釈で記述
@@ -130,8 +130,8 @@ blocked_sections: [{section_name}, ...]
 
 ### Q-XXX (severity: important, category: business_rule)
 - 疑問: ...
-- 根拠: src/foo.php:34-42
-  ```php
+- 根拠: src/jobs/user-deactivation.ts:34-42
+  ```ts
   // コード抜粋
   ```
 - 推測: ...
@@ -173,8 +173,8 @@ blocked_sections: [{section_name}, ...]
 
 メインエージェントは以下の変数をプロンプトに充填してサブエージェントを起動する。
 
-```python
-prompt_variables = {
+```json
+{
     "parallel_count": 8,
     "primary_reader": "メンテナンス開発者",
     "reader_description": "コードベースを引き継いだ後任エンジニア",
@@ -185,7 +185,7 @@ prompt_variables = {
     "chapter_id": "ch-04-routes",
     "chapter_title": "ルート / エンドポイント一覧",
     "chapter_position": "第4章 / 全8章中",
-    "output_file_name": "04-routes.md",   # ASCII slug 規約。サブエージェントは厳守
+    "output_file_name": "04-routes.md",
     "template_section_markdown": "...(templates/web-app.md の該当章を抜粋)...",
     "inventory_items_json": "[{...}, {...}, ...]"
 }
@@ -197,28 +197,9 @@ prompt_variables = {
 
 サブエージェントの判断ロジックは以下の擬似コードで動作する。
 
-```python
-def investigate_chapter(prompt):
-    # 1. 担当インベントリ項目をすべて読み込む
-    for item in inventory_items:
-        read_source(item.file, item.line)
-
-    # 2. 章本文を生成しつつ、疑問が湧いたら記録
-    questions = []
-    for section in chapter_sections:
-        try:
-            content = generate_section_content(section)
-        except UncertaintyDetected as q:
-            questions.append(q)
-            if q.severity == "critical":
-                content = f"[BLOCKED: see {q.id}]"
-            else:
-                content = generate_with_assumption(section, q)
-                # [CONFIDENCE: LOW; ASSUMED: ...] マーカー付き
-
-    # 3. 章末尾に疑問リストを付与
-    return chapter_draft + format_questions(questions)
-```
+1. 担当インベントリ項目のソースをすべて読む。
+2. 章本文を作成しながら、判断できない点を記録する。critical の場合は該当節に `[BLOCKED: see Q-XXX]` を入れる。仮定を置ける場合は `[CONFIDENCE: LOW]` と `[ASSUMED: ...]` を付ける。
+3. 章末尾に疑問リストを付ける。
 
 ---
 
@@ -246,45 +227,11 @@ def investigate_chapter(prompt):
 
 ---
 
-## メインエージェントによるサブエージェント起動コード例
+## メインエージェントによるサブエージェント起動手順
 
-擬似コード(Python風):
-
-```python
-from collections import defaultdict
-
-def launch_subagents(wbs, goal, inventory):
-    tasks = []
-    for chapter in wbs.chapters:
-        # chapter.file_name は Phase 2 で確定済み(命名規約 ^(0\d|[1-9]\d)-[a-z0-9-]+\.md$)
-        chapter_inventory = [
-            item for item in inventory.items
-            if item.id in chapter.assigned_inventory_ids
-        ]
-        prompt = render_subagent_prompt(
-            chapter=chapter,
-            goal=goal,
-            inventory_items=chapter_inventory,
-            parallel_count=len(wbs.chapters),
-            output_file_name=chapter.file_name,    # 必須: サブエージェントへ伝達
-        )
-        task = Task(
-            description=f"Investigate chapter: {chapter.chapter_title}",
-            prompt=prompt,
-            subagent_type="general-purpose"
-        )
-        tasks.append(task)
-
-    # 並列起動
-    results = run_in_parallel(tasks)
-
-    # 結果集約: ファイル名は wbs.json で確定したもののみを使用(自由命名禁止)
-    for result, chapter in zip(results, wbs.chapters):
-        save_draft(f"drafts/{chapter.file_name}", result.markdown)
-        merge_questions(result.questions)
-        if result.blocked_sections:
-            mark_blocked(chapter.file_name, result.blocked_sections)
-```
+1. 各章の `assigned_inventory_ids` に基づいて項目を抽出し、章情報、ゴール、並列数、`output_file_name` とともにプロンプトに渡す。`output_file_name` には Phase 2 の `chapter.file_name` を使う。
+2. 章ごとの Task を並列に起動する。
+3. 結果を `drafts/<chapter.file_name>` に保存し、疑問を統合する。ブロックされた節があれば進捗に反映する。
 
 ---
 

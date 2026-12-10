@@ -121,8 +121,8 @@ Phase 4完了時、利用者に以下のフォーマットで報告する。
 - 全インベントリ項目: 247件
 - 言及あり: 232件 (93.9%)
 - 未言及: 15件
-  - INV-042 ScheduledMaintenanceJob (src/jobs/ScheduledMaintenanceJob.php:8)
-  - INV-067 LegacyApiAdapter (src/adapters/LegacyApiAdapter.php:15)
+  - INV-042 ScheduledMaintenanceJob (src/jobs/scheduled-maintenance.ts:8)
+  - INV-067 LegacyApiAdapter (src/adapters/legacy-api-adapter.ts:15)
   - ...
 
 【テンプレート必須項目】

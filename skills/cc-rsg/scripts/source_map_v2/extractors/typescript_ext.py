@@ -94,19 +94,18 @@ class TypeScriptExtractor(Extractor):
     language = "typescript"
 
     def extract(self, path, source, id_factory: Callable[[], str], framework=None, context=None):
-        # .tsx files use the tsx grammar (JSX), else the typescript grammar.
-        lang = "tsx" if path.endswith(".tsx") else "typescript"
+        is_tsx = path.lower().endswith((".tsx", ".jsx"))
+        lang = "tsx" if is_tsx else "typescript"
         if not H.have(lang):
             lang = "typescript"
         tree, src = H.parse(lang, source)
         out: list[SourceUnit] = []
-        is_tsx = path.endswith((".tsx", ".jsx"))
 
         def emit(role, kind, name, node, exported, tier="middle", endpoint=None):
             s, e = H.line_range(node)
             sig = H.text(node, src).splitlines()[0].strip() if H.text(node, src) else name
             out.append(SourceUnit(
-                id=id_factory(), path=path, line_range=(s, e), language="typescript",
+                id=id_factory(), path=path, line_range=(s, e), language=self.language,
                 role=role, kind=kind, tier=tier, name=name, framework=framework,
                 signature=(("export " if exported else "") + sig)[:200],
                 endpoint=endpoint, fingerprint=fingerprint(H.text(node, src)),
@@ -179,7 +178,7 @@ class TypeScriptExtractor(Extractor):
                             s, e = H.line_range(node)
                             out.append(SourceUnit(
                                 id=id_factory(), path=path, line_range=(s, e),
-                                language="typescript", role="endpoint", kind="express_route",
+                                language=self.language, role="endpoint", kind="express_route",
                                 tier="middle", name=f"{verb.upper()} {p}", framework=framework,
                                 signature=H.text(node, src).splitlines()[0].strip()[:200],
                                 endpoint={"method": verb.upper(), "path": p},

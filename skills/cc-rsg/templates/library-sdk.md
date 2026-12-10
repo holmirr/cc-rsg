@@ -2,14 +2,14 @@
 template_name: library-sdk
 template_version: 0.1.0
 last_updated: 2026-05-01
-description: ライブラリ/SDK仕様書テンプレート。npm/pip/composer/gem/NuGet等の再利用可能なコード資産向け。
+description: ライブラリ/SDK仕様書テンプレート。JavaScript／TypeScript パッケージ向け。
 ---
 
 # ライブラリ / SDK仕様書テンプレート
 
 このテンプレートは、他のアプリから利用される再利用可能なコード資産(ライブラリ・SDK)の仕様書を生成するための章立てを定義する。
 
-npm / pip / composer / gem / NuGet / Maven Central等で配布されるパッケージ、または社内の共通ライブラリを想定。
+npm レジストリで配布するパッケージや、ワークスペースで共有する JavaScript／TypeScript ライブラリを想定します。
 
 ---
 
@@ -47,21 +47,12 @@ npm install <package-name>
 # yarn
 yarn add <package-name>
 
-# pip
-pip install <package-name>
-
-# composer
-composer require <vendor/package-name>
-
-# gem
-gem install <package-name>
-
-# NuGet
-dotnet add package <PackageName>
+# pnpm
+pnpm add <package-name>
 ```
 
 #### 2.2 動作要件
-- 対応言語バージョン
+- 対応する Node.js、ブラウザ、TypeScript のバージョン
 - 対応OS
 - 必須の周辺ツール
 

@@ -9,7 +9,7 @@ description: Webアプリケーション仕様書テンプレート。HTMLレン
 
 このテンプレートは、ユーザーが画面を介して操作するWebシステムの仕様書を生成するための章立てを定義する。
 
-PHP(Laravel/Symfony/CakePHP)、Python(Django/Flask)、Ruby(Rails)、Node.js(Next.js/Nuxt/Express)、Java(Spring MVC)、ASP.NET MVC等の典型的なWebアプリケーションを想定。
+JavaScript／TypeScript で実装された Web アプリケーションを想定します。例として、Next.js、Nuxt、React、Vue、Express を使う構成があります。
 
 ---
 

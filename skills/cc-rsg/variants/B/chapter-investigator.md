@@ -62,11 +62,11 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 ```markdown
 ## Sources Read
-- `app/models/issue.rb` (lines 1-440)
-- `app/models/project.rb` (lines 1-690)
-- `app/models/user.rb` (lines 1-220)
-- `db/migrate/0042_create_orders.rb` (lines 1-50)
-- `app/models/concerns/soft_delete.rb` (lines 1-95)
+- `src/models/issue.ts` (lines 1-440)
+- `src/models/project.ts` (lines 1-690)
+- `src/models/user.ts` (lines 1-220)
+- `src/db/migrations/0042-create-issues.ts` (lines 1-50)
+- `src/models/soft-delete.ts` (lines 1-95)
 ```
 
 ### STEP B 参照箇所の抽出（必須）
@@ -74,8 +74,8 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 読み取ったコードから**具体的な参照箇所を最低 10 件**抽出します。
 
 ```
-[REF: app/models/issue.rb:42-56]
-[REF: app/models/issue.rb:120-145]
+[REF: src/models/issue.ts:42-56]
+[REF: src/models/issue.ts:120-145]
 ```
 
 クラス定義、主要メソッド、バリデーション、コールバック、例外処理などを網羅します。**行範囲は正確に指定し**、`:1-500` のように粗い指定は避けます。
@@ -85,7 +85,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 本文の説明に参照を組み込みます。
 
 - 各 `[REF: ...]` の前後に、どのような処理が行われるかの説明を入れます。
-- Rails や Django など、フレームワークの一般的な動作だけで章を埋めることは禁止です。
+- フレームワークの一般的な動作だけで章を埋めることは禁止です。
 - 読み取った内容に基づいて**実際のコードの動作**を書きます。
 
 ### STEP D Mermaid 図の追加

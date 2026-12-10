@@ -1,10 +1,10 @@
 # cc-rsg — Claude Code Reverse Spec Generator
 
-> A Claude Code skill that reverse-engineers specification documents from existing codebases
+> A Claude Code skill that reverse-engineers specification documents from existing JavaScript and TypeScript codebases
 
 📖 **日本語版は下記にあります** — [Jump to Japanese →](#日本語版)
 
-`cc-rsg` is a general-purpose framework for automatically generating specification documents — for maintenance engineers or end customers — from legacy or active codebases.
+`cc-rsg` generates specification documents for maintainers and end customers from JavaScript and TypeScript projects, including Node.js services, web apps, batch jobs, and libraries.
 
 It is the **reverse direction** counterpart of `cc-sdd` (Spec Driven Development): while `cc-sdd` goes "spec → code", `cc-rsg` goes "code → spec".
 
@@ -141,23 +141,10 @@ In `outline` / `interactive` modes, each table cell is mandatorily tagged with a
 
 ## Supported Languages and Typical Units
 
-`references/inventory-units.md` covers the following languages:
+The [inventory guide](skills/cc-rsg/references/inventory-units.md) covers JavaScript, TypeScript, and Node.js, including Express, Fastify, Hono, NestJS, React, and Vue. The [outline guide](skills/cc-rsg/references/outline-tables.md) provides ripgrep patterns for enumerating source units.
 
-- PHP (Laravel / Symfony / CakePHP, etc.)
-- COBOL (+ JCL)
-- Python (Django / Flask / FastAPI, etc.)
-- Java / Kotlin (Spring Boot, etc.)
-- JavaScript / TypeScript (Express / Next.js / NestJS / Expo / React Native / React, etc.)
-- C# (ASP.NET Core, etc.)
-- Go
-- **Ruby on Rails**: 14-unit catalog covering Controller / Model / Concern / Service / Job / Mailer / Helper / Lib / Migration / Route / View / JS module / config / Mailer template
+Additional inventory guides cover the following frameworks.
 
-Overview-table definitions for `outline` mode are in `references/outline-tables.md`, providing ripgrep-based exhaustive-enumeration patterns for 6 stacks: Ruby/Rails, Python/Django, JS/TS/React, Go, Java/Kotlin (Spring Boot).
-
-Dedicated extraction guides are provided for major frameworks:
-
-- **Flask**: Blueprints, view functions, hooks, Jinja2 templates, Flask-WTF forms, Flask-SQLAlchemy models, CLI commands
-- **FastAPI**: APIRouter, Pydantic schemas, Dependencies, Background tasks, Middleware, Exception handlers, Security schemes
 - **Next.js** (App Router / Pages Router): page / route / layout / Server Action / Middleware, with mixed-router support
 - **Expo / React Native**: Screens, Navigators, native modules, `app.json` / `eas.json`, permissions, Managed / Bare Workflow detection
 
@@ -165,13 +152,14 @@ Inventory **granularity rules** are also built in: minimum count (`max(50, file_
 
 ### Mechanical source map v2 (role-typed)
 
-`scripts/source_map_v2/` is a framework-aware, **tree-sitter-based** extractor (schema 0.2.0) that maps every unit onto the five universal tables (Modules / Entities / Actions / Data / Dependencies) and role-types it — `endpoint` (with HTTP method + path), `model`, `schema`, `component`, `job`, `route_group`, `migration`, `datastore`, … — across **9 languages**: Python, TypeScript/JavaScript, Ruby/Rails, PHP, Java, C#, Go, SQL, COBOL. Framework detection (FastAPI / Django / Flask / Rails / Laravel / Spring / Next.js / Express / NestJS, …) selects the right unit kinds. It coexists with the v1 `source-map.py` and is backward compatible. tree-sitter is an **optional** dependency; languages without a grammar fall back to file-level units with a loud warning (never a silent drop). Run it standalone:
+`scripts/source_map_v2/` emits role-typed JavaScript and TypeScript units, including named declarations, React components, and API endpoints. It reads `package.json` for framework hints and emits schema 0.2.0. Without the optional `tree-sitter` and `tree-sitter-typescript` packages, it emits file-level units and a warning. Run the following from the project being documented.
 
 ```bash
-python -m source_map_v2 --target <root> --output .cc-rsg/source-map.json
+PYTHONPATH="/absolute/path/to/cc-rsg/skills/cc-rsg/scripts" \
+  python3 -m source_map_v2 --target . --output .cc-rsg/source-map-v2.json
 ```
 
-Unsupported languages or frameworks can be added on request via GitHub Issues.
+Phase 2 uses `source-map.py` (v1), which runs with the Python 3 standard library.
 
 ---
 
@@ -229,8 +217,8 @@ cc-rsg/
         ├── agents/
         │   └── chapter-investigator.md  # Per-chapter sub-agent definition
         ├── references/
-        │   ├── inventory-units.md       # Language units + granularity rules + Rails catalog
-        │   ├── outline-tables.md        # Overview-table definitions for outline mode (6 stacks)
+        │   ├── inventory-units.md       # JavaScript / TypeScript inventory units and granularity
+        │   ├── outline-tables.md        # Overview-table definitions for outline mode
         │   ├── template-catalog.md
         │   ├── question-categories.md
         │   ├── verification-checklists.md
@@ -247,12 +235,12 @@ cc-rsg/
         │       └── chapter-investigator.md  # Mode-B sub-agent (return-value contract)
         └── scripts/
             ├── source-map.py            # Phase 2: source unit auto-extraction (v1)
-            ├── source_map_v2/           # v2: role-typed, framework-aware, tree-sitter extractor (9 languages)
+            ├── source_map_v2/           # v2: role-typed, framework-aware, tree-sitter extractor for JavaScript / TypeScript
             │   ├── taxonomy.py          #   role vocabulary (5 universal tables)
             │   ├── model.py             #   source-map.json schema 0.2.0
             │   ├── detect.py            #   framework detection (layer 1)
             │   ├── pipeline.py          #   3-layer orchestrator
-            │   ├── extractors/          #   per-language extractors (layer 2)
+            │   ├── extractors/          #   JavaScript / TypeScript extractor (layer 2)
             │   └── tests/               #   acceptance tests
             ├── build-trace.py           # End of Phase 3 / Phase 4: build trace.json from [REF:] markers
             ├── build-traceability.py    # Phase 6: generate traceability.md
@@ -263,7 +251,7 @@ cc-rsg/
 
 ## Status
 
-Currently **v0.7.0** (source-map v2: a role-typed, framework-aware, tree-sitter-based mechanical extractor spanning 9 languages).
+Currently **v0.7.0** (source-map v2: a role-typed, framework-aware, tree-sitter-based mechanical extractor for JavaScript and TypeScript).
 
 ### Known Limitations
 
@@ -274,13 +262,13 @@ Currently **v0.7.0** (source-map v2: a role-typed, framework-aware, tree-sitter-
 ### Roadmap (tentative)
 
 - ~~v0.2: Enforce chapter file naming and required files; naming/required-file checks in the verification script~~ (done)
-- ~~v0.2: Per-chapter sub-agent delegation, Phase 4 loopback verification, granularity rules, Rails catalog, output-language selection~~ (done)
+- ~~v0.2: Per-chapter sub-agent delegation, Phase 4 loopback verification, granularity rules, output-language selection~~ (done)
 - ~~v0.3: Depth modes (comprehensive / outline / interactive), Phase 6.5 interactive deep-dive, outline-tables.md~~ (done)
 - ~~v0.4: English-base migration of the entire skill bundle; bilingual output via `output_language`; README flipped to English-first~~ (done)
 - ~~v0.5: Mermaid styling contract (host-themed palette), `user_custom_deliverables` enforcement, strict `[REF: path:line]` format, Phase 5 skip prevention, intent-vs-delivery audit, optional Context Optimization mode B variant~~ (done)
-- ~~v0.6: Phase 0 bundle staging into `.cc-rsg/skill/`, `[REF:]` placeholder consistency (no leading `L`), Sources Read counter fix, Ruby top-level method extraction~~ (done)
-- ~~v0.7: `scripts/source_map_v2/` — role-typed, framework-aware, tree-sitter-based mechanical source map (schema 0.2.0). Per-language extractors for Python, TS/JS, Ruby/Rails, PHP, Java, C#, Go, SQL, COBOL; framework detection; loud warnings instead of silent drops; coexists with v1 `source-map.py`~~ (done)
-- v0.8: UI for custom categories, templates added based on user feedback; Kotlin extractor; wire source-map v2 role typing into Phase 2 inventory
+- ~~v0.6: Phase 0 bundle staging into `.cc-rsg/skill/`, `[REF:]` placeholder consistency (no leading `L`), Sources Read counter fix~~ (done)
+- ~~v0.7: `scripts/source_map_v2/` — role-typed, framework-aware, tree-sitter-based mechanical source map (schema 0.2.0). Framework detection and coexistence with v1 `source-map.py`~~ (done)
+- v0.8: UI for custom categories, templates added based on user feedback; wire source-map v2 role typing into Phase 2 inventory
 - v1.0: Stable release after several real-project applications
 
 ---
@@ -305,7 +293,7 @@ Feedback, template requests, and bug reports are welcome via GitHub Issues.
 
 Particularly welcome contributions:
 
-- Inventory unit definitions for new languages/frameworks
+- Inventory units for JavaScript and TypeScript frameworks
 - New templates (DWH, ML pipeline, IaC, mobile, etc.)
 - Verification checklist additions
 - Real-project application reports
@@ -340,11 +328,11 @@ The design draws significant inspiration from:
 
 # cc-rsg — Claude Code Reverse Spec Generator
 
-> 既存のコードベースから仕様書を逆生成(リバースエンジニアリング)するための Claude Code スキル
+> 既存の JavaScript／TypeScript コードベースから仕様書を逆生成する Claude Code スキル
 
 📖 **English version is at the top** — [Jump to English →](#cc-rsg--claude-code-reverse-spec-generator)
 
-`cc-rsg` は、レガシーまたは現役のコードベースから、メンテナンス担当者あるいは納品先顧客に向けた仕様書を自動生成するための汎用フレームワークです。
+`cc-rsg` は、JavaScript／TypeScript プロジェクトから、保守担当者や納品先に向けた仕様書を生成します。Node.js のサービス、Web アプリ、バッチ、ライブラリが対象です。
 
 「コード → 仕様」の **reverse 方向** を担うスキルであり、`cc-sdd`(Spec Driven Development、仕様駆動開発)の対概念として位置づけられています。
 
@@ -481,23 +469,10 @@ Claude Code を起動し、`/help` でスキル一覧に `cc-rsg` が表示さ�
 
 ## 対応言語と典型単位
 
-`references/inventory-units.md` で以下の言語をカバーしています。
+[インベントリガイド](skills/cc-rsg/references/inventory-units.md)は、Express、Fastify、Hono、NestJS、React、Vue などを使う JavaScript／TypeScript と Node.js のプロジェクトを対象とします。[アウトラインガイド](skills/cc-rsg/references/outline-tables.md)には、ソース単位を列挙する ripgrep パターンを掲載しています。
 
-- PHP(Laravel / Symfony / CakePHP 等)
-- COBOL(+ JCL)
-- Python(Django / Flask / FastAPI 等)
-- Java / Kotlin(Spring Boot 等)
-- JavaScript / TypeScript(Express / Next.js / NestJS / Expo / React Native / React 等)
-- C#(ASP.NET Core 等)
-- Go
-- **Ruby on Rails**: Controller / Model / Concern / Service / Job / Mailer / Helper / Lib / Migration / Route / View / JS module / config / Mailer template の14単位カタログ
+以下のフレームワークには個別の抽出ガイドがあります。
 
-`outline` モード用の概観テーブル定義は `references/outline-tables.md` にあり、Ruby/Rails、Python/Django、JS/TS/React、Go、Java/Kotlin(Spring Boot) の6言語について「どの ripgrep パターンで全列挙するか」を機械化しています。
-
-主要フレームワークについては個別の抽出ガイドを用意しています。
-
-- **Flask**: Blueprint、View function、Hook、Jinja2 テンプレート、Flask-WTF Form、Flask-SQLAlchemy Model、CLI コマンド
-- **FastAPI**: APIRouter、Pydantic スキーマ、Dependency、Background Task、Middleware、Exception handler、Security scheme
 - **Next.js**(App Router / Pages Router): page / route / layout / Server Action / Middleware、両 Router の混在対応
 - **Expo / React Native**: Screen、Navigator、ネイティブモジュール、`app.json` / `eas.json`、パーミッション、Managed / Bare Workflow 判別
 
@@ -505,13 +480,14 @@ Claude Code を起動し、`/help` でスキル一覧に `cc-rsg` が表示さ�
 
 ### 機械ソースマップ v2(役割型付き)
 
-`scripts/source_map_v2/` は、フレームワーク対応・**tree-sitter ベース**の抽出器(schema 0.2.0)で、すべてのユニットを5つの普遍テーブル(Modules / Entities / Actions / Data / Dependencies)へ写像し、役割型付け(`endpoint`〔HTTP メソッド+パス付き〕/ `model` / `schema` / `component` / `job` / `route_group` / `migration` / `datastore` …)します。対応は **9言語**: Python、TypeScript/JavaScript、Ruby/Rails、PHP、Java、C#、Go、SQL、COBOL。フレームワーク検出(FastAPI / Django / Flask / Rails / Laravel / Spring / Next.js / Express / NestJS …)で適切なユニット種別を選びます。v1 `source-map.py` と並存し後方互換。tree-sitter は **オプション依存**で、grammar の無い言語はファイルレベル単位＋ loud warning にフォールバックします(黙殺しない)。単体実行:
+`scripts/source_map_v2/` は、JavaScript／TypeScript の型や関数、React コンポーネント、API エンドポイントなどを役割付きのソース単位（schema 0.2.0）として出力します。`package.json` からフレームワークを判定します。オプション依存の `tree-sitter` と `tree-sitter-typescript` がない場合は、ファイル単位を出力して警告します。対象プロジェクトのルートで次のコマンドを実行できます。
 
 ```bash
-python -m source_map_v2 --target <root> --output .cc-rsg/source-map.json
+PYTHONPATH="/absolute/path/to/cc-rsg/skills/cc-rsg/scripts" \
+  python3 -m source_map_v2 --target . --output .cc-rsg/source-map-v2.json
 ```
 
-未対応言語・フレームワークは利用者要望で随時追加していきます(GitHub Issues)。
+Phase 2 では、Python 3 の標準ライブラリで動く `source-map.py`（v1）を使います。
 
 ---
 
@@ -569,8 +545,8 @@ cc-rsg/
         ├── agents/
         │   └── chapter-investigator.md  # 章単位サブエージェント定義
         ├── references/
-        │   ├── inventory-units.md       # 言語別単位 + 粒度規定 + Rails カタログ
-        │   ├── outline-tables.md        # outline モード用の概観テーブル定義(6言語)
+        │   ├── inventory-units.md       # JavaScript／TypeScript の単位と粒度規定
+        │   ├── outline-tables.md        # outline モード用の概観テーブル定義
         │   ├── template-catalog.md
         │   ├── question-categories.md
         │   ├── verification-checklists.md
@@ -587,12 +563,12 @@ cc-rsg/
         │       └── chapter-investigator.md  # mode B 用 sub-agent(return-value 契約)
         └── scripts/
             ├── source-map.py            # Phase 2: ソースユニット自動抽出 (v1)
-            ├── source_map_v2/           # v2: 役割型付き・FW対応・tree-sitter 抽出器 (9言語)
+            ├── source_map_v2/           # v2: JavaScript／TypeScript 用の役割付き抽出器
             │   ├── taxonomy.py          #   役割語彙 (5普遍テーブル)
             │   ├── model.py             #   source-map.json schema 0.2.0
             │   ├── detect.py            #   フレームワーク検出 (第1層)
             │   ├── pipeline.py          #   三層オーケストレータ
-            │   ├── extractors/          #   言語別エクストラクタ (第2層)
+            │   ├── extractors/          #   JavaScript／TypeScript 抽出器 (第2層)
             │   └── tests/               #   受け入れテスト
             ├── build-trace.py           # Phase 3末/Phase 4: [REF:] からの trace.json 生成
             ├── build-traceability.py    # Phase 6: traceability.md 生成
@@ -603,7 +579,7 @@ cc-rsg/
 
 ## 開発状況
 
-現在 **v0.7.0**(source-map v2: 役割型付き・フレームワーク対応・tree-sitter ベースの機械抽出器、9言語対応)。
+現在 **v0.7.0**(source-map v2: 役割型付き・フレームワーク対応・tree-sitter ベースの機械抽出器、JavaScript／TypeScript 対応)。
 
 ### 既知の制約
 
@@ -614,13 +590,13 @@ cc-rsg/
 ### ロードマップ(暫定)
 
 - ~~v0.2: 章ファイル命名規約と必須3ファイルの強制化、検証スクリプトに命名チェック追加~~(済)
-- ~~v0.2: 章単位サブエージェント delegation、Phase 4 ループバック検証、粒度規定、Rails カタログ、出力言語選択~~(済)
+- ~~v0.2: 章単位サブエージェント delegation、Phase 4 ループバック検証、粒度規定、出力言語選択~~(済)
 - ~~v0.3: depth モード(comprehensive / outline / interactive)、Phase 6.5 対話深掘りモード、outline-tables.md~~(済)
 - ~~v0.4: スキル本体一式の英語ベース化、`output_language` によるバイリンガル出力、README 英語先頭化~~(済)
 - ~~v0.5: Mermaid 配色契約(ホストテーマパレット)、`user_custom_deliverables` 強制化、strict `[REF: path:line]` 形式、Phase 5 skip 防止、intent-vs-delivery 監査、Context Optimization mode B(オプション)~~(済)
-- ~~v0.6: Phase 0 でのバンドル `.cc-rsg/skill/` への stage、`[REF:]` プレースホルダの整合(先頭 `L` 廃止)、Sources Read カウンタ修正、Ruby トップレベルメソッド抽出~~(済)
-- ~~v0.7: `scripts/source_map_v2/` — 役割型付き・フレームワーク対応・tree-sitter ベースの機械ソースマップ(schema 0.2.0)。Python / TS・JS / Ruby・Rails / PHP / Java / C# / Go / SQL / COBOL の言語別エクストラクタ、フレームワーク検出、未対応言語は黙殺せず loud warning、v1 `source-map.py` と並存~~(済)
-- v0.8: カスタムカテゴリのUI追加、利用フィードバックを受けたテンプレート追加、Kotlin エクストラクタ、source-map v2 の役割型付けを Phase 2 インベントリへ接続
+- ~~v0.6: Phase 0 でのバンドル `.cc-rsg/skill/` への stage、`[REF:]` プレースホルダの整合(先頭 `L` 廃止)、Sources Read カウンタ修正~~(済)
+- ~~v0.7: `scripts/source_map_v2/` — 役割型付き・フレームワーク対応・tree-sitter ベースの機械ソースマップ(schema 0.2.0)。フレームワーク検出と v1 `source-map.py` との併用~~(済)
+- v0.8: カスタムカテゴリのUI追加、利用フィードバックを受けたテンプレート追加、source-map v2 の役割型付けを Phase 2 インベントリへ接続
 - v1.0: 数件の実プロジェクト適用後、安定版として公開
 
 ---
@@ -645,7 +621,7 @@ MIT License。詳細は [LICENSE](LICENSE) を参照。
 
 特に以下の貢献を歓迎します。
 
-- 新しい言語・フレームワークのインベントリ単位定義
+- JavaScript／TypeScript フレームワークのインベントリ単位定義
 - 新しいテンプレート(DWH、機械学習パイプライン、IaC、モバイルアプリ 等)
 - 検証チェックリストの拡充
 - 実プロジェクト適用例のレポート

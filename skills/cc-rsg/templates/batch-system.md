@@ -2,14 +2,14 @@
 template_name: batch-system
 template_version: 0.1.0
 last_updated: 2026-05-01
-description: バッチ処理システム仕様書テンプレート。定期実行・データパイプライン・COBOLジョブ等を想定。
+description: バッチ処理システム仕様書テンプレート。Node.js による定期実行、キュー処理、データパイプラインを想定。
 ---
 
 # バッチ処理システム仕様書テンプレート
 
 このテンプレートは、定期実行またはイベント駆動のバックグラウンド処理システムの仕様書を生成するための章立てを定義する。
 
-COBOL + JCL、cron / systemd timer、Spring Batch、Apache Airflow、Celery、Sidekiq、AWS Batch、AWS Lambda定時実行、データパイプライン(ETL)等を想定。
+Node.js の CLI やワーカーを、cron、systemd タイマー、キュー、クラウドのスケジューラから起動する構成を想定します。データパイプライン（ETL）も対象です。
 
 ---
 
@@ -39,7 +39,7 @@ COBOL + JCL、cron / systemd timer、Spring Batch、Apache Airflow、Celery、Si
 
 #### 2.1 採用技術スタック
 - 言語・フレームワーク
-- スケジューラ(cron / Airflow / Spring Batch / JCL等)
+- スケジューラまたはキュー（cron、node-cron、BullMQ、クラウドのスケジューラなど）
 - ジョブ実行環境(オンプレミス / クラウド / コンテナ)
 
 #### 2.2 ジョブ実行モデル
@@ -239,14 +239,6 @@ COBOL + JCL、cron / systemd timer、Spring Batch、Apache Airflow、Celery、Si
 ---
 
 ## 章立てのカスタマイズ指針
-
-### COBOL + JCL の場合
-- 第3章に「JCL ステップ詳細」節を追加
-- 第5章に「COPYBOOK 仕様」節を追加
-
-### Apache Airflow の場合
-- 第8章を「DAG 定義」中心に書き換え
-- 各DAGの SLA を第9章に明記
 
 ### データパイプライン(ETL)の場合
 - 第5章を「Extract / Transform / Load」の3節に再構成

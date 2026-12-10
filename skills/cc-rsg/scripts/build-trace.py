@@ -163,9 +163,7 @@ def resolve_refs_to_units(refs: list[dict], units: list[dict]) -> dict[str, list
         if ref_path in units_by_path:
             candidates.extend(units_by_path[ref_path])
         else:
-            # Suffix match (e.g. the agent writes `app/models/issue.rb`
-            # while source-map records `app/models/issue.rb` — the
-            # common shape).
+            # Match paths that differ by a target-directory prefix.
             for path, ulist in units_by_path.items():
                 if path.endswith("/" + ref_path) or ref_path.endswith("/" + path):
                     candidates.extend(ulist)

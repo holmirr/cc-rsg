@@ -1,10 +1,9 @@
 """CLI entrypoint for source-map v2.
 
 Usage:
-    python -m source_map_v2 --target ./src --output .cc-rsg/source-map.json
+    python3 -m source_map_v2 --target ./src --output .cc-rsg/source-map.json
 
-Mirrors the v1 source-map.py flags so it can be swapped in. Warnings about
-unsupported languages are printed to stderr (loud, never silent).
+Mirrors the v1 source-map.py flags so it can be swapped in. Warnings about a missing optional parser are printed to stderr.
 """
 
 from __future__ import annotations

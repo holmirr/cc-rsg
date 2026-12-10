@@ -1,31 +1,16 @@
 # インベントリ単位の定義
 
-Phase 2でインベントリ抽出を行う際の、言語・フレームワーク別の典型単位定義集。
+Phase 2でインベントリ抽出を行う際の、JavaScript／TypeScript と Node.js の典型単位定義集。
 
 このドキュメントは、対象コードベースから「何を全件列挙すべきか」をClaudeが判断するための参照ドキュメントである。Phase 4のインベントリベース検証で「全件カバー」を確認する基準となる。
-
-<!--
-ファイル拡張ガイド:
-- 言語追加: ## {言語名} セクションを追加
-- フレームワーク固有(L2): 該当言語セクション内に ### {フレームワーク名} 固有 節を追加
-- 撤退ライン: 本ファイルが800行を超えた場合、パターンB(言語/フレームワーク2階層構造への分割)への移行を検討すること
--->
 
 ## 目次
 
 - [共通の考え方](#共通の考え方)
-- [PHP](#php)
-- [COBOL](#cobol)
-- [Python](#python)
-  - [Flask 固有](#flask-固有)
-  - [FastAPI 固有](#fastapi-固有)
-- [Java](#java)
 - [JavaScript / TypeScript](#javascript--typescript)
   - [Next.js 固有(App Router / Pages Router)](#nextjs-固有app-router--pages-router)
   - [Expo / React Native 固有](#expo--react-native-固有)
-- [C#](#c)
-- [SQL / データベーススキーマ](#sql--データベーススキーマ)
-- [言語選定が悩ましいケース](#言語選定が悩ましいケース)
+- [関連資料とモノレポ](#関連資料とモノレポ)
 - [カスタマイズと拡張](#カスタマイズと拡張)
 - [抽出時のClaudeへの指示要約](#抽出時のclaudeへの指示要約)
 
@@ -47,242 +32,11 @@ Phase 2でインベントリ抽出を行う際の、言語・フレームワー�
 
 ---
 
-## PHP
-
-### マクロ単位
-- Composerパッケージ(`composer.json`の`name`)
-- 名前空間(PSR-4)
-- フレームワーク別モジュール(Laravelの`app/Modules/`, Symfonyの`src/Bundle/`等)
-
-### ミドル単位
-- クラス(`class`)、トレイト(`trait`)、インターフェース(`interface`)
-- ルート定義(`routes/web.php`, `routes/api.php`、Symfony attributeルート、Slim app->getなど)
-- アーティザンコマンド(Laravel `app/Console/Commands/`)
-- イベントリスナー、ジョブ、ミドルウェア
-
-### マイクロ単位
-- パブリックメソッド
-- Eloquent / Doctrineエンティティのプロパティ
-- 設定ファイルのキー(`config/*.php`)
-
-### 抽出例
-```bash
-# クラス列挙
-grep -rEn "^(abstract |final )?class [A-Z]" src/ --include="*.php"
-
-# ルート列挙(Laravel)
-grep -rEn "Route::(get|post|put|patch|delete|any)" routes/ --include="*.php"
-
-# Artisanコマンド列挙
-grep -rEn "protected \\\$signature" app/Console/Commands/ --include="*.php"
-```
-
----
-
-## COBOL
-
-### マクロ単位
-- COPYBOOK
-- ジョブ(JCLステップ)
-
-### ミドル単位
-- PROGRAM-ID
-- SECTION
-- PARAGRAPH
-- CALL対象プログラム(動的・静的)
-
-### マイクロ単位
-- 01レベル項目
-- ファイル定義(SELECT / FD)
-- DB呼び出し(EXEC SQL / EXEC CICS)
-
-### 抽出例
-```bash
-# PROGRAM-ID列挙
-grep -rEn "^[ ]*PROGRAM-ID\\." src/ --include="*.cob" --include="*.cbl"
-
-# SECTION列挙
-grep -rEn "^[ 0-9]+[A-Z0-9-]+ +SECTION\\." src/ --include="*.cob"
-
-# CALL文列挙
-grep -rEn "^[ ]*CALL +'" src/ --include="*.cob"
-```
-
-### COBOL固有の注意
-- カラム位置(7列目以降が有効領域、1〜6列はシーケンス番号)に依存する
-- COPYBOOK展開後の論理構造と物理ファイルの対応を別途記録する必要がある
-- JCL(Job Control Language)はCOBOLとは別言語だが、ジョブ起動条件として仕様書に必須
-
----
-
-## Python
-
-### マクロ単位
-- パッケージ(`__init__.py`を持つディレクトリ)
-- モジュール(`.py`ファイル)
-- インストール可能パッケージ(`pyproject.toml` / `setup.py`)
-
-### ミドル単位
-- クラス(`class`)
-- トップレベル関数(`def`)
-- FastAPI / Flask / Django のエンドポイント
-- Celeryタスク(`@app.task`)
-- Click / argparseコマンド
-
-### マイクロ単位
-- パブリックメソッド
-- Pydanticモデル / dataclassのフィールド
-- 設定キー(`settings.py`、環境変数)
-
-### 抽出例
-```bash
-# クラス列挙
-grep -rEn "^class " --include="*.py" src/
-
-# FastAPIエンドポイント
-grep -rEn "@(app|router)\\.(get|post|put|patch|delete)" --include="*.py"
-
-# Djangoモデル
-grep -rEn "^class .*\\(.*models\\.Model.*\\):" --include="*.py"
-```
-
-### Flask 固有
-
-Flask は WSGI アプリケーション、Blueprint によるモジュール分割、デコレータベースのルート定義が特徴。仕様書化では Blueprint 単位での章分割が有効。
-
-#### マクロ単位
-- アプリケーションファクトリ関数(`def create_app(): ...`)
-- Blueprint(モジュール単位の機能群)
-- Flask 拡張(Flask-SQLAlchemy, Flask-Login, Flask-Migrate 等)
-
-#### ミドル単位
-- View function(`@app.route` / `@bp.route` / `@app.get` 等)
-- Class-based view(`MethodView` 継承クラス)
-- Hook(`@app.before_request`, `@app.after_request`, `@app.errorhandler`)
-- Jinja2 テンプレート(`templates/*.html`)
-- Flask-WTF Form(`FlaskForm` 継承クラス)
-- Flask-SQLAlchemy Model(`db.Model` 継承クラス)
-- CLI コマンド(`@app.cli.command()` / `@bp.cli.command()`)
-
-#### マイクロ単位
-- ルート別の URL パラメータ・クエリパラメータ
-- `app.config[...]` の設定キー
-- Jinja2 マクロ・フィルタ
-
-#### 抽出例
-```bash
-# Blueprint 列挙
-grep -rEn "Blueprint\\(['\"]" --include="*.py" src/
-
-# ルート定義(app / bp / *_bp)
-grep -rEn "@([a-zA-Z_]+)\\.(route|get|post|put|patch|delete)\\(" --include="*.py" src/
-
-# Hook 列挙
-grep -rEn "@([a-zA-Z_]+)\\.(before_request|after_request|teardown_request|errorhandler|context_processor)" --include="*.py" src/
-
-# Jinja2 テンプレート
-find templates/ -name "*.html" 2>/dev/null
-
-# CLI コマンド
-grep -rEn "@([a-zA-Z_]+)\\.cli\\.command\\(" --include="*.py" src/
-```
-
-#### Flask 固有の注意
-- Blueprint 名は仕様書の章 ID として再利用しやすい
-- `before_request` / `after_request` は隠れた業務ロジックを含むため、必ず章に含めること
-- アプリケーションファクトリパターンでは設定の差(`config.from_envvar` 等)を運用設定章に明記する
-
----
-
-### FastAPI 固有
-
-FastAPI は型ヒント駆動の ASGI フレームワーク。Pydantic スキーマと依存性注入(DI)が中心概念で、これらを欠いた仕様書は不完全。
-
-#### マクロ単位
-- FastAPI アプリ(`FastAPI()` インスタンス)
-- APIRouter(機能単位のルーター)
-- Lifespan(`@asynccontextmanager` / `lifespan` パラメータ)
-
-#### ミドル単位
-- エンドポイント(`@app.get`, `@router.post` 等、WebSocket 含む)
-- Pydantic スキーマ(`BaseModel` 継承クラス、リクエスト / レスポンス両方)
-- Dependency(`Depends(...)` で注入される関数 / クラス)
-- Background Task(`BackgroundTasks` 経由で実行される関数)
-- Middleware(`@app.middleware("http")` / `app.add_middleware(...)`)
-- Exception handler(`@app.exception_handler(...)`)
-- Security scheme(`OAuth2PasswordBearer`, `APIKeyHeader` 等)
-
-#### マイクロ単位
-- パスパラメータ・クエリパラメータの型と制約(`Query(...)`, `Path(...)`)
-- Pydantic フィールドのバリデーション(`Field(...)`, `field_validator`)
-- レスポンスモデル(`response_model=...`)とステータスコード(`status_code=...`)
-
-#### 抽出例
-```bash
-# APIRouter 定義
-grep -rEn "APIRouter\\(" --include="*.py" src/
-
-# エンドポイント(REST + WebSocket)
-grep -rEn "@([a-zA-Z_]+)\\.(get|post|put|patch|delete|head|options|websocket)\\(" --include="*.py" src/
-
-# Pydantic スキーマ
-grep -rEn "^class .*\\((BaseModel|RootModel)\\b" --include="*.py" src/
-
-# Dependency 関数
-grep -rEn "Depends\\(" --include="*.py" src/
-
-# 例外ハンドラー
-grep -rEn "@([a-zA-Z_]+)\\.exception_handler\\(" --include="*.py" src/
-
-# Middleware 登録
-grep -rEn "@([a-zA-Z_]+)\\.middleware\\(|add_middleware\\(" --include="*.py" src/
-```
-
-#### FastAPI 固有の注意
-- レスポンス Pydantic スキーマは API 仕様の core であり、テンプレート選定が `api-service` の場合は必ず章として独立させる
-- `Depends(...)` で注入される関数は「権限チェック」「DB セッション取得」「外部 API クライアント生成」など重要ロジックを内包することが多い。Question Bank の `architecture_decision` カテゴリで疑問化することを検討
-- OpenAPI スキーマ(`/openapi.json`)が自動生成されるため、可能なら起動時に取得して `recon-report.md` に添付すると効率的
-
----
-
-## Java
-
-### マクロ単位
-- パッケージ(`com.example.foo`)
-- Mavenモジュール(`pom.xml`)
-- Springプロファイル / Bundle / OSGi モジュール
-
-### ミドル単位
-- クラス(`class`, `interface`, `enum`, `record`)
-- Spring `@Controller`, `@Service`, `@Repository`, `@Component`
-- エンドポイント(`@RequestMapping`, `@GetMapping`等)
-- バッチジョブ(Spring Batch `Job`, `Step`)
-- スケジュールタスク(`@Scheduled`)
-
-### マイクロ単位
-- パブリックメソッド
-- JPA Entity フィールド
-- 設定プロパティ(`application.yml` / `application.properties`)
-
-### 抽出例
-```bash
-# クラス列挙
-grep -rEn "^(public |abstract |final )*(class|interface|enum|record) " src/ --include="*.java"
-
-# Spring エンドポイント
-grep -rEn "@(Get|Post|Put|Patch|Delete|Request)Mapping" src/ --include="*.java"
-
-# JPAエンティティ
-grep -rEn "@Entity" src/ --include="*.java"
-```
-
----
-
 ## JavaScript / TypeScript
 
 ### マクロ単位
 - npmパッケージ(`package.json`の`name`)
-- ワークスペース(monorepo: pnpm workspace, turborepo)
+- ワークスペース（`package.json` の `workspaces`、`pnpm-workspace.yaml`）
 - フロントエンド: ページ、ルート(Next.js `app/`, `pages/`)
 - バックエンド: モジュール(NestJS)
 
@@ -300,8 +54,8 @@ grep -rEn "@Entity" src/ --include="*.java"
 
 ### 抽出例
 ```bash
-# エクスポート関数 / クラス
-grep -rEn "^export (default )?(async )?(function|class|const)" --include="*.ts" --include="*.tsx" --include="*.js" src/
+# ESM の公開宣言と CommonJS の公開 API
+rg '(^\s*export\b|\b(module\.exports(\.[\w$]+)?|exports\.[\w$]+)\s*=)' -g '*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}'
 
 # Express ルート
 grep -rEn "(app|router)\\.(get|post|put|patch|delete)\\(" --include="*.ts" --include="*.js" src/
@@ -437,72 +191,17 @@ cat eas.json 2>/dev/null | grep -E '"(development|preview|production)"'
 
 ---
 
-## C#
+## 関連資料とモノレポ
 
-### マクロ単位
-- アセンブリ(`.csproj`)
-- 名前空間(`namespace`)
-- ソリューション(`.sln`)
-
-### ミドル単位
-- クラス(`class`, `interface`, `record`, `struct`)
-- ASP.NET Core Controller / Minimal API エンドポイント
-- ホスト型サービス(`IHostedService`)
-- バックグラウンドワーカー
-
-### マイクロ単位
-- パブリックメソッド
-- EF Core エンティティのプロパティ
-- `appsettings.json`の設定キー
-
-### 抽出例
-```bash
-# クラス列挙
-grep -rEn "^[[:space:]]*(public |internal )?(abstract |sealed )?(class|interface|record|struct) " src/ --include="*.cs"
-
-# ASP.NET エンドポイント
-grep -rEn "\\[Http(Get|Post|Put|Patch|Delete)\\]" src/ --include="*.cs"
-```
-
----
-
-## SQL / データベーススキーマ
-
-ソースコード本体とは別に、データベーススキーマも仕様書の対象になる。
-
-### インベントリ単位
-- テーブル
-- ビュー
-- ストアドプロシージャ / ファンクション
-- トリガ
-- インデックス
-- 外部キー制約
-
-### 抽出方法
-- マイグレーションファイル(Rails, Laravel, Django, Flyway, Liquibase)を解析
-- 本番DBから`information_schema`を読み取る(可能な場合)
-- ER図 / DDLファイルを直接読む
-
----
-
-## 言語選定が悩ましいケース
-
-### 多言語混在リポジトリ
-- 言語ごとに別インベントリを作成し、言語タグを付けて区別する。
-- 例: `inventory.json`の各エントリに`"language": "php"`フィールドを追加。
-
-### DSL / 設定ファイルが本質的
-- Terraformの`.tf`、Kubernetesの`.yaml`、Ansibleのplaybookなど、DSLが主役のプロジェクトでは、これらをミドル単位として扱う。
-- リソース定義(`resource "aws_instance" ...`)、Pod / Service / Deployment、playbookのtaskを単位とする。
-
-### マイクロサービス
-- サービス単位をマクロ単位とし、各サービス内の言語別インベントリをミドル単位以下で展開する。
+- データモデルの裏付けには、利用中の ORM のスキーマやマイグレーション、永続化コードを参照する。
+- ビルド・実行時の動作は、パッケージマニフェストや関連するデプロイ設定を根拠に記述する。
+- モノレポでは `package.json` のワークスペース設定や `pnpm-workspace.yaml` から対象パッケージを確認し、対象のサービスやパッケージごとにインベントリを展開する。
 
 ---
 
 ## カスタマイズと拡張
 
-利用者が独自の言語 / フレームワーク向けにインベントリ単位を追加したい場合は、このファイルに追記する形で運用する。初版ではUI経由の追加機構は提供しない。
+利用者が独自のフレームワーク向けにインベントリ単位を追加したい場合は、このファイルに追記する形で運用する。初版ではUI経由の追加機構は提供しない。
 
 将来的には `references/inventory-units-{custom}.md` のような分割を検討する。
 
@@ -510,9 +209,9 @@ grep -rEn "\\[Http(Get|Post|Put|Patch|Delete)\\]" src/ --include="*.cs"
 
 ## 抽出時のClaudeへの指示要約
 
-1. **まず `scripts/source-map.py --target <root>` を実行する**。これでファイル単位のソースユニット (SRC-NNNN) が自動抽出され、`.cc-rsg/source-map.json` に保存される。
-2. 対象コードベースの主要言語を特定する（`recon-report.md`から）。
-3. 該当言語のセクションを参照し、抽出戦略を立てる。
+1. **まず `python3 .cc-rsg/skill/scripts/source-map.py --target <root>` を実行する**。これでエクスポートや設定ファイルなどのソースユニット (SRC-NNNN) が自動抽出され、`.cc-rsg/source-map.json` に保存される。
+2. 対象パッケージと採用フレームワークを特定する（`recon-report.md` から）。
+3. 該当するフレームワークの規約と、公開 API・実行時の起点を確認する。
 4. **source-map.json の units を概念単位にグループ化する**。多対1（複数の SRC → 1 INV）はOK、ただし下記の粒度規定に従う。
 5. 結果を `inventory.json` に保存する。スキーマは SKILL.md の Phase 2 を参照。各 inventory_item には対応する複数の SRC-NNNN を `related_source_ids` フィールドで記録すると Phase 4 検証で利用できる。
 6. 抽出時に検出されたコメントアウト・廃止予定コード・テストコードはタグ付けして区別する（`"deprecated": true` 等）。
@@ -527,7 +226,7 @@ grep -rEn "\\[Http(Get|Post|Put|Patch|Delete)\\]" src/ --include="*.cs"
 inventory.json 最低件数 = max(50, files_scanned // 20)
 ```
 
-- 例: 1,000 ファイルの Rails プロジェクト → 最低 50 件
+- 例: 1,000 ファイルの Node.js プロジェクト → 最低 50 件
 - 例: 5,000 ファイルの大規模 JS プロジェクト → 最低 250 件
 
 `scripts/coverage-check.py` がこの基準で fail を返す。**`source-map.json` の `stats.files_scanned` から自動算出**される。
@@ -546,88 +245,8 @@ inventory.json 最低件数 = max(50, files_scanned // 20)
 - 1 model class = 1 INV
 - 1 service class = 1 INV
 - 1 job class = 1 INV
-- 1 concern module = 1 INV
-- 1 mailer class = 1 INV
+- 1 エクスポート関数 = 1 INV
+- 1 React コンポーネント = 1 INV
 - 大規模 controller (300行+) の場合は **action ごとの追加 INV を許可**
 
 `scripts/coverage-check.py` は `type` フィールドに `group` / `module` / `domain` / `category` / `bundle` / `section` を含む INV を「macro 型」と見なし、**全 INV の 20% を超えると fail**。
-
----
-
-## Ruby on Rails 用カタログ（詳細）
-
-Rails アプリケーションに対しては、以下の単位で必ず抽出する。**この一覧を満たさない inventory.json は不合格**とみなす。
-
-### 1. Controller（`app/controllers/**/*.rb`）
-- `_controller.rb` で終わる全ファイル × 1 INV
-- type: `controller`
-- name: クラス名（例: `IssuesController`）
-- file: 該当ファイル
-- 大規模コントローラ（300行以上）は **action 単位の追加 INV も可** (type: `controller_action`)
-
-### 2. Model（`app/models/**/*.rb`）
-- 全 model class × 1 INV（ApplicationRecord 直接継承 / Principal/User の様な間接継承を含む）
-- type: `model` / `model_subclass`
-- name: クラス名（例: `Issue`, `Project`）
-
-### 3. Concern（`app/controllers/concerns/`, `app/models/concerns/`）
-- 1 module = 1 INV
-- type: `concern`
-
-### 4. Service / Use Case（`app/services/`, `app/use_cases/`, `lib/services/`）
-- 1 class = 1 INV
-- type: `service`
-
-### 5. Job（`app/jobs/**/*.rb`）
-- 1 class = 1 INV
-- type: `job`
-
-### 6. Mailer（`app/mailers/**/*.rb`）
-- 1 class = 1 INV
-- type: `mailer`
-
-### 7. Helper（`app/helpers/**/*.rb`）
-- 1 module = 1 INV
-- type: `helper`
-
-### 8. Lib（`lib/**/*.rb`）
-- 1 class または 1 module = 1 INV
-- type: `lib_class` / `lib_module`
-
-### 9. Migration（`db/migrate/**/*.rb`）
-- 1 migration file = 1 INV（テーブル単位として扱う）
-- type: `migration`
-- name: マイグレーションクラス名（例: `CreateIssues`）
-
-### 10. Route group（`config/routes.rb`）
-- `resources :foo do … end` ブロック単位 × 1 INV
-- `namespace :api do … end` ブロック単位 × 1 INV
-- type: `rails_route`
-- name: `resources:issues` / `namespace:api/v1` のような prefix 付き名前
-
-### 11. View group（`app/views/**`）
-- リソース単位（例: `app/views/issues/`）でグループ化 × 1 INV
-- type: `view_group`
-- name: ディレクトリ名
-
-### 12. JavaScript module（`app/javascript/**`）
-- 1 export = 1 INV（ファイル数が少なければファイル単位）
-- type: `js_export`
-
-### 13. 設定ファイル（`config/*.yml`, `config/initializers/**/*.rb`）
-- 重要な initializer は 1 file = 1 INV
-- type: `config`
-
-### 14. Mailer template（`app/views/mailer/**/*.erb`）
-- 1 file = 1 INV
-- type: `mailer_view`
-
-### Rails 粒度の参考目安
-
-| Rails アプリ規模 | 最低 INV | 内訳目安 |
-|----------------|---------|---------|
-| 小（100 .rb） | 50 件 | controllers 10, models 15, jobs 3, lib 5, migration 10, route 5, view 2 |
-| 中（500 .rb） | 50 件 | controllers 30, models 50, services 20, jobs 10, migration 30, route 15, helpers 10 |
-| 大（1,000+ .rb） | 90 件以上 | controllers 80, models 80, concerns 20, services 30, jobs 20, migration 100+, route 30 |
-
-例として、約 1,000 個の `.rb` ファイルを持つ中規模の Rails コードベースでは、最低でも約 90 件の INV が必要です。30 件では粒度が粗すぎます。

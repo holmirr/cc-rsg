@@ -1,12 +1,12 @@
 ---
 name: cc-rsg
-description: 目的に沿った予備調査、WBS に基づく並列調査、質問バンク（Question Bank）を使った反復的な対話を通じて、既存のコードベースから包括的な仕様書を逆生成します。
+description: 目的に沿った予備調査、WBS に基づく並列調査、質問バンク（Question Bank）を使った反復的な対話を通じて、既存の JavaScript／TypeScript コードベースから包括的な仕様書を逆生成します。
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFetch, WebSearch
 ---
 
 # cc-rsg (Claude Code Reverse Spec Generator)
 
-既存のコードベース(レガシーまたは現役を問わず)から、メンテナンス担当者あるいは納品先顧客に向けた仕様書を逆生成する汎用フレームワーク。
+既存の JavaScript／TypeScript コードベース(レガシーまたは現役を問わず)から、メンテナンス担当者あるいは納品先顧客に向けた仕様書を逆生成するスキル。Node.js のサービス、Web アプリ、バッチ、ライブラリを扱います。
 
 「コードから仕様へ」を扱うスキルです。仕様駆動開発（Spec Driven Development）の `cc-sdd` とは逆方向を扱い、同じ系譜に属します。
 
@@ -34,7 +34,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 
 1. **ゴール駆動**: Phase 0で5問の選択型対話によりゴールを確定し、`.cc-rsg/goal.json`に永続化。全フェーズで参照される。
 2. **テンプレートのハイブリッド決定**: 利用者が用意したテンプレート、Claudeが偵察結果から推奨するテンプレート、推奨を利用者が手直ししたものの三方向に対応する。
-3. **インベントリ単位の参照ベース選択**: `references/inventory-units.md`に言語・フレームワーク別の典型単位を列挙し、対象コードベースに該当するパターンを選択する。
+3. **インベントリ単位の参照ベース選択**: `references/inventory-units.md`にJavaScript／TypeScript の典型単位を列挙し、対象コードベースに該当するパターンを選択する。
 4. **抜け漏れ防止はインベントリベース検証を主軸とする**: コードから抽出可能な単位を全件列挙し、仕様書がそれらをカバーしているかを機械的に検査する。
 5. **Question Bankは3タイミングで生成する**: 偵察末尾(大局的疑問)、サブエージェント実行中(詳細疑問)、検証時(整合性疑問)。7標準カテゴリで分類する。
 6. **サブエージェントは疑問の深刻度で動的判断する**: criticalなら章を保留、important / nice-to-haveなら推測で進めつつマーカーを残す。
@@ -103,7 +103,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 
 2. **状態ディレクトリの初期化**
    - `.cc-rsg/`ディレクトリを作成。
-   - **スキル一式を `.cc-rsg/skill/` にコピーする**。この文書の補助スクリプトや参照資料は `.cc-rsg/skill/...` を経由します（例として `python .cc-rsg/skill/scripts/source-map.py ...` や `.cc-rsg/skill/references/outline-tables.md`）。参照先を利用できるよう、Phase 0 の開始時にこのスキルの `scripts/`、`references/`、`templates/`、`agents/` を対象リポジトリの作業ディレクトリにある `.cc-rsg/skill/` へコピーします。
+   - **スキル一式を `.cc-rsg/skill/` にコピーする**。この文書の補助スクリプトや参照資料は `.cc-rsg/skill/...` を経由します（例として `python3 .cc-rsg/skill/scripts/source-map.py ...` や `.cc-rsg/skill/references/outline-tables.md`）。参照先を利用できるよう、Phase 0 の開始時にこのスキルの `scripts/`、`references/`、`templates/`、`agents/` を対象リポジトリの作業ディレクトリにある `.cc-rsg/skill/` へコピーします。
      ```bash
      mkdir -p .cc-rsg/skill
      cp -r <skill_dir>/{scripts,references,templates,agents} .cc-rsg/skill/
@@ -219,11 +219,11 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 1. **浅い偵察の実施**
    以下を読み取り、`recon-report.md`としてまとめる。
    - ファイルツリーの構造(深さ3〜4程度に制限、ノイズ除外)
-   - パッケージマネージャ設定(`package.json`, `composer.json`, `requirements.txt`, `pom.xml`, `build.gradle`等)
-   - エントリーポイント候補(main関数、index、ルーティング定義等)
+   - パッケージ設定（`package.json`、ロックファイル、ワークスペース設定）と TypeScript 設定（`tsconfig.json`）
+   - エントリーポイント候補（`package.json` の `scripts`・`exports`・`main`・`bin`、ルーティング定義など）
    - 既存ドキュメント(`README.md`, `docs/`, `wiki`等)
    - ビルド・デプロイ設定(`Dockerfile`, `Makefile`, CI設定等)
-   - 言語構成と推定行数
+   - JavaScript／TypeScript のファイル数と推定行数、採用フレームワーク。依存パッケージや生成したビルド成果物は集計から除外する
 
 2. **テンプレート候補の提示**
    - `references/template-catalog.md`を参照し、対象コードベースに適合する候補を選定する。
@@ -321,7 +321,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
    - ❌ Phase 3 で章の内容を確定する前に記載した「第 5 章参照」などの相互参照。
    - ❌ フレームワーク、ライブラリ、プロジェクトについて学習データの知識だけで書いた文章。この時点では実コードを読んでいないため、裏付けを取れません。
 
-   以前は、Phase 2 で実際のリポジトリを読む前に、モデルが Rails や Django などの知識でエンティティ表を埋め、300 行を超える骨組みを作っていました。🟡 は grep で見つけたものの未読であることを示します。Phase 3 では、その未検証の内容が `final/` に流れ込むか、同じ作業をやり直すことになりました。骨組みの長さを制限すれば、本文を入れられなくなります。表や `[REF:]` を書き始めた時点で Phase 3 の作業なので、そこで止めます。
+   以前は、Phase 2 で実際のリポジトリを読む前に、モデルが フレームワークの一般知識でエンティティ表を埋め、300 行を超える骨組みを作っていました。🟡 は grep で見つけたものの未読であることを示します。Phase 3 では、その未検証の内容が `final/` に流れ込むか、同じ作業をやり直すことになりました。骨組みの長さを制限すれば、本文を入れられなくなります。表や `[REF:]` を書き始めた時点で Phase 3 の作業なので、そこで止めます。
 
    **標準章の正しい骨組みの例**。見出しと記入欄の文言は `output_language` に従います。英語版、日本語版の順に示します。
 
@@ -362,12 +362,12 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 
    | エンティティ | ファイル | 説明 | 状態 |
    |---|---|---|---|
-   | `Issue` | `app/models/issue.rb` | 追跡対象となる作業単位 | 🟡 |
-   | `Project` | `app/models/project.rb` | 課題をまとめる単位 | 🟡 |
+   | `Issue` | `src/models/issue.ts` | 追跡対象となる作業単位 | 🟡 |
+   | `Project` | `src/models/project.ts` | 課題をまとめる単位 | 🟡 |
    ...
    ```
 
-   もっともらしい表でも、この例では `issue.rb` を読んでいません。🟡 は grep による検出のみで、本文を読んでいないことを表します。Phase 2 でこうした判断を示さず、Phase 3 で実際の `view` 結果に基づいて表を埋めます。
+   もっともらしい表でも、この例では `src/models/issue.ts` を読んでいません。🟡 は grep による検出のみで、本文を読んでいないことを表します。Phase 2 でこうした判断を示さず、Phase 3 で実際の `view` 結果に基づいて表を埋めます。
 
 2. **WBSの作成**
    - 各章を埋めるためのサブタスクを定義する。1サブタスク=1サブエージェントの想定。
@@ -408,11 +408,11 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
 
    **STEP A（必須）**: `scripts/source-map.py` を実行してソースユニットを自動抽出する:
    ```bash
-   python .cc-rsg/skill/scripts/source-map.py \
+   python3 .cc-rsg/skill/scripts/source-map.py \
      --target <target root> \
      --output .cc-rsg/source-map.json
    ```
-   これで言語別にクラス・モジュール・ルート・migration・view 等が `SRC-NNNN` として列挙される。
+   JavaScript／TypeScript のエクスポートと、関連する設定・ビュー・スタイルが `SRC-NNNN` として列挙される。STEP C で対象フレームワークのルートや未抽出の単位を補う。
 
    **STEP B（必須）**: `source-map.json` の `stats.files_scanned` から最低 INV 件数を算出:
    ```
@@ -420,14 +420,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
    ```
    この件数を下回ると `coverage-check.py` で fail する。
 
-   **STEP C**: `references/inventory-units.md` を参照し、対象言語のカタログに沿って `source-map.json` のユニットを概念単位にグループ化:
-   - 例(言語別):
-     - PHP: クラス、トレイト、関数、ルート定義
-     - COBOL: PROGRAM-ID、SECTION、PARAGRAPH
-     - Python: モジュール、クラス、関数、エンドポイント
-     - Java: クラス、メソッド、エンドポイント、エンティティ
-     - JavaScript/TypeScript: エクスポート関数、コンポーネント、ルート
-     - **Ruby on Rails**: 必ず `inventory-units.md` の「Ruby on Rails 用カタログ」14項目（Controller/Model/Concern/Service/Job/Mailer/Helper/Lib/Migration/Route group/View group/JS module/Config/Mailer template）に沿って網羅する
+   **STEP C**: `references/inventory-units.md` に沿って、`source-map.json` のユニットをエクスポート関数、コンポーネント、ルートなどの概念単位にグループ化する。採用フレームワークの規約から必要な項目を補う。
 
    **STEP D**: macro/group/module 系の type は禁止。1 class / 1 module / 1 action 単位で記述。
 
@@ -440,7 +433,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
          "id": "INV-001",
          "type": "controller",
          "name": "IssuesController",
-         "file": "app/controllers/issues_controller.rb",
+         "file": "src/controllers/issues.controller.ts",
          "line": 20,
          "covered_by": [],
          "related_source_ids": ["SRC-0142", "SRC-0143"]
@@ -464,13 +457,13 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
    - **大規模リポでは数時間〜数日を要する。読者は監査担当が前提**
 
    **(b) `outline` または `interactive`（推奨の既定値）**
-   - **章は「表中心」に再構成**する。`references/outline-tables.md` のカタログを参照して言語別に決める
+   - **章は「表中心」に再構成**する。`references/outline-tables.md` のカタログを参照して採用フレームワークに合わせる
    - **必須章（Layer 1: MECE 保証）**:
      - `01-modules-overview.md` — Modules 表（責務区分の全列挙）
      - `02-entities.md` — Entities 表（model / struct / type / class / interface の全列挙）
      - `03-actions.md` — Actions 表（controller / handler / endpoint の全列挙）
      - `04-data.md` — Data 表（DB schema / migrations）
-     - `05-dependencies.md` — Dependencies 表（gem / pip / npm 等）
+     - `05-dependencies.md` — Dependencies 表（`package.json` とロックファイル）
    - **必須章（Layer 2: 関係性可視化）**:
      - `06-diagrams.md` — Mermaid（ER 図、モジュール依存、代表シーケンス、状態遷移）
    - **任意章（必要に応じて）**:
@@ -488,12 +481,12 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
    - `state.json`を更新し、Phase 3へ進む。
 
 ### このフェーズで気を付けること
-- インベントリ抽出スクリプトはClaudeがその場で生成する。事前定義された汎用スクリプトでは言語固有の細部に対応できない。
+- `source-map.py` の結果を起点に、採用フレームワーク固有の単位を `references/inventory-units.md` のパターンで補う。
 - WBSの粒度設計はサブエージェント精度に直結する。迷ったら細かく分ける。
 - 利用者レビューを省略するとPhase 3で大量の手戻りが発生する。
 - **章ファイル命名規約は厳密に守ること**。`chapter2_architecture.md` や `第3章_認証.md` のような自由命名は不可。逸脱は `scripts/coverage-check.py` の検証で警告される。
 - **骨組みの長さの上限（必須）**。Phase 2 で `drafts/` に作る各ファイルは、コードフェンス外で空行を除いて **5 行以下**にします。作成直後に確認します（`wc -l drafts/*.md` で概数を確認できます）。長い骨組みに含まれる本文は Phase 3 の作業なので取り除き、メタコメント、タイトル、任意の Sources Read 記入欄のみを残します。
-- **Phase 2 のソース読み取りは、`source-map.py` でのインベントリ抽出と `depth_mode` に応じた章構成の決定に限ります**。個々のクラス、モデル、コントローラーを開いて説明を書くのは Phase 3 の作業です。`Issue` の説明を書くために `app/models/issue.rb` を開こうとしたら、まず Phase 2 を終えます。
+- **Phase 2 のソース読み取りは、`source-map.py` でのインベントリ抽出と `depth_mode` に応じた章構成の決定に限ります**。個々のクラス、モデル、コントローラーを開いて説明を書くのは Phase 3 の作業です。`Issue` の説明を書くために `src/models/issue.ts` を開こうとしたら、まず Phase 2 を終えます。
 
 ---
 
@@ -534,11 +527,11 @@ WBS に基づき、章ごとに **実コードを読んでから本文を書く*
 # 第5章: データモデル
 
 ## Sources Read
-- `app/models/issue.rb` (lines 1-440)
-- `app/models/project.rb` (lines 1-690)
-- `app/models/user.rb` (lines 1-120)
-- `db/migrate/0042_create_orders.rb` (lines 1-50)
-- `app/models/concerns/soft_delete.rb` (lines 1-95)
+- `src/models/issue.ts` (lines 1-440)
+- `src/models/project.ts` (lines 1-690)
+- `src/models/user.ts` (lines 1-120)
+- `src/db/migrations/0042-create-issues.ts` (lines 1-50)
+- `src/models/soft-delete.ts` (lines 1-95)
 
 ## 5.1 概要
 ...
@@ -546,10 +539,7 @@ WBS に基づき、章ごとに **実コードを読んでから本文を書く*
 
 Sources Read には**最低 5 ファイル**を載せます。`coverage-check.py` が件数を検証します。ここにないファイルを `[REF:]` で引用してはいけません。
 
-> ここでは Rails の規約に沿った例を示します。PHP、Python
->（FastAPI／Django）、Java（Spring）、JavaScript／TypeScript
->（Express／Fastify／Hono）、Ruby on Rails の一覧は
-> `references/inventory-units.md` を参照してください。
+> インベントリ単位は `references/inventory-units.md` を参照してください。
 
 
 #### STEP B: 引用抽出（必須）
@@ -564,9 +554,9 @@ Sources Read には**最低 5 ファイル**を載せます。`coverage-check.py
 記述例
 
 ```
-[REF: app/models/issue.rb:42-56]
-[REF: app/models/issue.rb:120-145]
-[REF: config/routes.rb:7]
+[REF: src/models/issue.ts:42-56]
+[REF: src/models/issue.ts:120-145]
+[REF: src/routes/issues.ts:7]
 ```
 
 **厳格な書式要件**。表示画面はこの形式を解析して参照先のソースへリンクします。他の形式はクリックできない通常のテキストとして扱われ、レビュー時に参照元を開けません。
@@ -575,12 +565,12 @@ Sources Read には**最低 5 ファイル**を載せます。`coverage-check.py
 - パスはワークスペース相対とします（`archiveRoot = "myapp-main"` の環境なら `app/...`）。絶対パスは禁止です。
 - 行番号は整数で指定します。単一行は `:42`、範囲は `:42-56` とします。`L42`、`line 42`、` lines 42-56`、括弧などの付加表記は禁止です。
 - 使用できない形式の例
-  - ❌ `Gemfile (lines 1-138)` は、行番号を丸括弧で記載しています。
-  - ❌ `<!-- Gemfile lines 1-138 -->` は HTML コメントです。
+  - ❌ `package.json (lines 1-138)` は、行番号を丸括弧で記載しています。
+  - ❌ `<!-- package.json lines 1-138 -->` は HTML コメントです。
   - ❌ `// app.js lines 1-5` は JavaScript 形式のコメントです。
-  - ❌ `[REF: Gemfile L1-L138]` は行番号に `L` が付いています。
-  - ❌ `[REF: Gemfile, lines 1-138]` はカンマと `lines` が入っています。
-  - ❌ `[REF: Gemfile]` には行番号がありません。
+  - ❌ `[REF: package.json L1-L138]` は行番号に `L` が付いています。
+  - ❌ `[REF: package.json, lines 1-138]` はカンマと `lines` が入っています。
+  - ❌ `[REF: package.json]` には行番号がありません。
 
 行範囲は正確に指定します。`:1-500` のように粗い範囲は認めません。クラス定義、主要メソッド、設定値、コールバック、バリデーション、例外処理などを網羅します。
 
@@ -598,7 +588,7 @@ Sources Read には**最低 5 ファイル**を載せます。`coverage-check.py
 
 これを満たさない章は Phase 4 で reject され、Phase 3 に戻ってループバック修正が必要。
 
-各 `[REF: ...]` の前後に、どのような処理をしているかの説明を入れます。Rails や Laravel などの一般的な動作だけで章を埋めず、**実際に読んだコードの動作**を記述します。
+各 `[REF: ...]` の前後に、どのような処理をしているかの説明を入れます。フレームワークの一般的な動作だけで章を埋めず、**実際に読んだコードの動作**を記述します。
 
 #### STEP D: 不確実性マーカー
 
@@ -639,11 +629,11 @@ task(
 - INV-015 (Role)
 
 対応する実ソース（Read ツールで読み取るファイル）
-- app/models/project.rb
-- app/models/issue.rb
-- app/models/user.rb
-- app/models/role.rb
-- db/schema.rb（関連箇所）
+- src/models/project.ts
+- src/models/issue.ts
+- src/models/user.ts
+- src/models/role.ts
+- prisma/schema.prisma（関連箇所）
 
 ドラフト出力先: .cc-rsg/drafts/05-data-model.md
 
@@ -716,13 +706,10 @@ JSON キー、[REF: ...] マーカー、固定見出し「## Sources Read」は
 
 #### OUT-A: Layer 1 章（02-entities / 03-actions / 04-data / 05-dependencies）の生成
 
-各 Layer 1 章は **「対応言語の概観テーブル」を全列挙**する。手順:
+各 Layer 1 章では、対象の JavaScript／TypeScript プロジェクトの項目を概観テーブルに全列挙する。
 
-1. `.cc-rsg/skill/references/outline-tables.md` で言語別カタログを参照
-2. **`glob` + `grep` で全 entity を機械抽出**:
-   - Ruby/Rails の Models: `grep "^class \\w+" --type ruby app/models/`
-   - Controllers: `grep "^class \\w+Controller" --type ruby app/controllers/`
-   - 等、言語に応じて outline-tables.md のパターン使用
+1. `.cc-rsg/skill/references/outline-tables.md` で採用フレームワークに該当するパターンを確認する。
+2. **ファイル検索と `rg` で対象項目を抽出**する。ルート、型、コンポーネント、データスキーマ、依存関係は実際のディレクトリ構成に合わせて探索する。
 3. 抽出結果を **Markdown 表として全列挙**。漏らさない。1 entity = 1 行
 4. 各セルに **Confidence ラベル**（🟢 VERIFIED / 🟡 INFERRED / 🔴 ASSUMED）を必ず付与
    - 🟢 対象エンティティのファイルを Read ツールで読んで確認済み
@@ -785,13 +772,13 @@ outline モードでは:
 
 1. **trace.json の生成**
    ```bash
-   python .cc-rsg/skill/scripts/build-trace.py --cc-rsg-dir .cc-rsg --target-dir-for-required drafts
+   python3 .cc-rsg/skill/scripts/build-trace.py --cc-rsg-dir .cc-rsg --target-dir-for-required drafts
    ```
    これで drafts/*.md 内の `[REF: path:line]` を全件 SRC ユニットに解決し、MECE 集計が出る。
 
 2. **coverage-check.py の実行（必須。終了コードに従う）**
    ```bash
-   python .cc-rsg/skill/scripts/coverage-check.py \
+   python3 .cc-rsg/skill/scripts/coverage-check.py \
      --cc-rsg-dir .cc-rsg \
      --target-dir-for-required drafts \
      --output-format text
@@ -977,7 +964,7 @@ Phase 6 で依頼内容と成果物を照合する際、これらの条件をも
    ```markdown
    | 仕様書セクション | 参照元 |
    |----------------|--------|
-   | 3.2 ユーザー無効化 | src/jobs/UserDeactivationJob.php:12-58 |
+   | 3.2 ユーザー無効化 | src/jobs/user-deactivation.ts:12-58 |
    ```
 
 3. **「未確定事項」章の生成(`99-unresolved.md` への充填)**
@@ -1110,7 +1097,7 @@ deep-dive を終了する場合は「終了」「完了」「これで OK」と�
   "category": "business_rule",
   "body": "この決済処理が3回リトライする理由は技術的制約か業務要件か",
   "evidence": {
-    "file": "src/payment/PaymentRetryHandler.php",
+    "file": "src/payment/payment-retry-handler.ts",
     "lines": "45-58",
     "code_excerpt": "for ($i = 0; $i < 3; $i++) { ... }"
   },
@@ -1288,12 +1275,12 @@ What would you like to do?
 
 ### `references/`配下
 
-- `references/inventory-units.md` は言語・フレームワーク別のインベントリ単位の定義です（PHP、COBOL、Python、Java、JavaScript／TypeScript、C# など）。
+- `references/inventory-units.md` はJavaScript／TypeScript と Node.js のインベントリ単位を定義します。
 - `references/template-catalog.md` はテンプレートの選定ガイドです。
 - `references/question-categories.md` には質問バンクの標準 7 カテゴリの詳細と、カスタムカテゴリの追加方法があります。
 - `references/verification-checklists.md` は Phase 4 で使う検証チェックリストです。
 - `references/subagent-prompt.md` は Phase 3 で使うサブエージェント用プロンプトの完全版です。
-- `references/outline-tables.md` はアウトラインモードで使う言語別の概要表の一覧です。
+- `references/outline-tables.md` はJavaScript／TypeScript のアウトライン概要表の定義です。
 
 ### `templates/`配下
 
@@ -1409,7 +1396,6 @@ What would you like to do?
   - **Phase 0 でのスキル一式の配置**。Phase 0 の手順 2 に `.cc-rsg/skill/` へのコピー（`cp -r <skill_dir>/{scripts,references,templates,agents} .cc-rsg/skill/`）を追加。文書全体で `.cc-rsg/skill/...` を通じて補助スクリプトや参照資料を使っていたが、ディレクトリの作成手順がなかったため各フェーズの初回スクリプト実行が「No such file or directory」で失敗していた。
   - **`[REF:]` のプレースホルダーの統一**。Phase 3 の STEP B とサブエージェント用プロンプトの `<Lstart>`／`Lstart-Lend` は、先頭の `L` を禁じる書式と矛盾していた。そのとおりに書かれた `[REF: file:L42-56]` を `REF_RE` が拒否し、MECE の網羅率が通知なく 0 になっていた。プレースホルダーを数字のみの `<start>`／`start-end` に揃え、パーサーの厳格さは維持した。
   - **`coverage-check.py` の Sources Read の件数集計**。`## Sources Read` と箇条書きの間に空行が 1 行あっても、節の終わりと見なさないよう修正。従来は標準的な Markdown の書式で空行を挟むと `sources_read_count` が 0 になっていた。節は次の見出しで終了する。
-  - **`source-map.py` の Ruby メソッド抽出**。Ruby の抽出処理で `RUBY_DEF_RE` を使用し、トップレベルの `def` を `ruby_function` として出力するように変更。Python の `PY_DEF_RE` と同様の処理で、従来はクラスとモジュールのみを抽出していた。
 - v0.5.0（2026-06-15）。依頼と納品内容の照合を必須化し、試行後の品質基準を強化。
   - **Mermaid のスタイル規約**。`drafts/` と `final/` の図は構造のみを記述し、ノードの塗りつぶし、16 進数の色指定、`style ... fill:` を禁止。描画ホストがテーマに応じた配色を供給し、ダーク／ライト／自動の見た目を統一する。
   - **`user_custom_deliverables` の必須化**。Phase 0 で `free_text_notes` にある `*.md` のファイル名を抽出し、`goal.json.user_custom_deliverables` に保存。Phase 2 では緩和した命名規則で `wbs.json.chapters[]` に `kind: "user_custom"` として追加。Phase 6 では `final/` に本文がある状態（コードフェンス外に 10 行以上）で全件揃っていることを `coverage-check.py` のチェック 12 で検証する。
@@ -1421,8 +1407,8 @@ What would you like to do?
   - **`coverage-check.py`** の `NAMING_EXEMPT` を動的に設定し、利用者指定のファイル名を標準章の命名用正規表現の対象から除外。
 - v0.4.1（2026-06-11）。SKILL.md と outline-tables.md で、特定の実行環境に依存する表現を調整。
 - v0.4.0（2026-06-09）。上流のスキル一式（SKILL.md、`agents/`、`variants/`、`templates/`、`references/`、`scripts/`）の原文を英語に移行。`goal.json.output_language` は既定で `"en"`。Phase 0 の手順 3 で利用者に 2 言語で尋ねる。
-- v0.3.0（2026-06-08）。調査の深さに応じたモード（`comprehensive`／`outline`／`interactive`）を追加。アウトラインモードは Layer 1 と Layer 2 の概要章に信頼度ラベル（🟢／🟡／🔴）を付ける。6 種類の技術構成を扱う `references/outline-tables.md` を追加。
-- v0.2.0（2026-06-06）。章単位のサブエージェント委任、Phase 4 の検証と差し戻し、粒度のルール、`references/inventory-units.md` の Rails 一覧、出力言語の選択を追加。
+- v0.3.0（2026-06-08）。調査の深さに応じたモード（`comprehensive`／`outline`／`interactive`）を追加。アウトラインモードは Layer 1 と Layer 2 の概要章に信頼度ラベル（🟢／🟡／🔴）を付ける。`references/outline-tables.md` を追加。
+- v0.2.0（2026-06-06）。章単位のサブエージェント委任、Phase 4 の検証と差し戻し、粒度のルール、出力言語の選択を追加。
 - v0.1.0（2026-05-01）。初版。Phase 0～6 の状態遷移、質問バンク、サブエージェントの動作、ファイル構成を定義。
 
 ---

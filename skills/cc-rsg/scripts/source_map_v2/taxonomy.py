@@ -39,15 +39,15 @@ UNIVERSAL_TABLES = (
 
 ROLE_TABLE: dict[str, str] = {
     # Modules
-    "module": TABLE_MODULES,        # namespace / package / COBOL PROGRAM-ID
+    "module": TABLE_MODULES,        # namespace / package / NestJS module
     "class": TABLE_MODULES,         # class / trait / struct / record
     # Entities
     "model": TABLE_ENTITIES,        # persisted entity (ORM model)
-    "schema": TABLE_ENTITIES,       # DTO / data type / validation (Pydantic, TS interface/type/enum, Zod)
+    "schema": TABLE_ENTITIES,       # DTO / TypeScript interface, type, or enum / Zod schema
     "component": TABLE_ENTITIES,    # UI / view unit (React/Vue component, template, page, screen)
     # Actions
     "endpoint": TABLE_ACTIONS,      # external I/F (HTTP/WS/GraphQL) — carries method + path
-    "route_group": TABLE_ACTIONS,   # a grouping of routes (Rails resources, Flask Blueprint)
+    "route_group": TABLE_ACTIONS,   # a grouping of routes (Express router, Next.js route group)
     "callable": TABLE_ACTIONS,      # function / method / procedure (not an endpoint)
     "command": TABLE_ACTIONS,       # CLI / task entrypoint (Artisan, Click, rake)
     "job": TABLE_ACTIONS,           # async / background worker (Celery, Sidekiq, BullMQ)

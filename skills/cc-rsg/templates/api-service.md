@@ -38,7 +38,7 @@ REST、GraphQL、gRPC、WebSocket等のAPIサービス、マイクロサービ�
 <!-- meta: 技術選択と全体構造。 -->
 
 #### 2.1 採用技術スタック
-- 言語・フレームワーク(Spring Boot / Express / FastAPI / .NET等)
+- Node.js のバージョンと API フレームワーク（Express、Fastify、Hono、NestJS など）
 - API スタイル(REST / GraphQL / gRPC / WebSocket)
 - API 仕様記述(OpenAPI / GraphQL SDL / .proto)
 

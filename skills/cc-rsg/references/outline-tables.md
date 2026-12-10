@@ -1,28 +1,28 @@
-# アウトラインモードの言語別概要表
+# JavaScript／TypeScript のアウトライン概要表
 
 cc-rsg の **outline モード**で生成する Layer 1（必ず全列挙される表）の定義集。
-言語・フレームワークごとに「どの抽象を表として並べるか」「どの ripgrep パターンで全列挙するか」を定義する。
+採用フレームワークに応じて「どの抽象を表として並べるか」「どの ripgrep パターンで全列挙するか」を定義する。
 
 ## 共通方針
 
-### 全言語で生成する 5 種類の表（普遍的抽象）
+### 生成する 5 種類の表
 
-| 表名 | 何を載せるか | 言語非依存の意味 |
+| 表名 | 何を載せるか | 対象 |
 |---|---|---|
 | **Modules** | トップレベルの責務区分 | ディレクトリ / パッケージ |
-| **Entities** | 「もの」を表す型 | model / struct / type / class / interface |
-| **Actions** | 「振る舞い」を起こす境界 | controller / handler / view function / endpoint |
+| **Entities** | 「もの」を表す型 | model / type / class / interface / component |
+| **Actions** | 「振る舞い」を起こす境界 | controller / route handler / endpoint / job |
 | **Data** | 永続化スキーマ | DB schema / migrations / collections |
-| **Dependencies** | 外部依存 | gem / pip / npm / マイクロサービス連携 |
+| **Dependencies** | 外部依存 | package.json / ロックファイル / 外部サービス |
 
-これら 5 種類は**どの言語・フレームワークでも必ず存在する抽象**で、outline 仕様書の骨格になる。
+この 5 種類の表を outline 仕様書の骨格とし、該当項目がなければ表にその旨を記録する。
 
 ### 信頼度ラベル（必須）（各表セル単位）
 
 | マーカー | 意味 | 根拠 |
 |---|---|---|
 | 🟢 **VERIFIED** | Read ツールで実際のコードを読んで確認した | 読み取り履歴に該当ファイルがある |
-| 🟡 **INFERRED** | ripgrep / import / 命名規則からの**機械抽出**で確認 | `rg` ヒット行を `[REF: path:Lstart-Lend]` で示せる |
+| 🟡 **INFERRED** | ripgrep / import / 命名規則からの**機械抽出**で確認 | `rg` ヒット行を `[REF: path:start-end]` で示せる |
 | 🔴 **ASSUMED** | フレームワーク典型挙動からの推測（コード未確認） | 要 SME 確認、`[ASK SME]` マーカー併記 |
 
 **🟢 と 🟡 はソース由来（信頼できる）。🔴 は agent の知識ベースのみ（要確認）**。
@@ -37,127 +37,7 @@ cc-rsg の **outline モード**で生成する Layer 1（必ず全列挙され�
 
 ---
 
-## Ruby / Rails
-
-### モジュール一覧表
-
-| ディレクトリ | 役割 | 確認方法 |
-|---|---|---|
-| `app/models/` | ActiveRecord モデル | `glob 'app/models/**/*.rb'` |
-| `app/controllers/` | コントローラ | `glob 'app/controllers/**/*.rb'` |
-| `app/views/` | テンプレート | `glob 'app/views/**/*'` |
-| `app/helpers/` | ビューヘルパー | `glob 'app/helpers/**/*.rb'` |
-| `app/jobs/` | バックグラウンドジョブ | `glob 'app/jobs/**/*.rb'` |
-| `app/mailers/` | メーラー | `glob 'app/mailers/**/*.rb'` |
-| `lib/` | プロジェクト固有ライブラリ | `glob 'lib/**/*.rb'` |
-| `config/` | 設定 | `glob 'config/**/*.{rb,yml}'` |
-| `db/migrate/` | マイグレーション | `glob 'db/migrate/*.rb'` |
-| `plugins/` または `engines/` | プラグイン / エンジン | `glob 'plugins/**/*' or 'engines/**/*'` |
-
-### エンティティ一覧表（モデル）
-
-抽出パターン:
-```
-rg "^class (\w+)" --type ruby app/models/ -o
-```
-
-カラム:
-
-| クラス | ファイル | 親クラス | 主要 has_many / belongs_to | 概要 1 行 | 🟢/🟡/🔴 |
-|---|---|---|---|---|---|
-
-関連抽出:
-```
-rg "^\s+(has_many|belongs_to|has_one|has_and_belongs_to_many)\s+:(\w+)" --type ruby
-```
-
-### アクション一覧表（コントローラーごとのアクション）
-
-```
-rg "^class (\w+Controller)" --type ruby app/controllers/ -o
-rg "^\s+def (\w+)" app/controllers/specific_controller.rb
-```
-
-ルーティング:
-```
-view config/routes.rb
-```
-
-カラム:
-
-| Controller#action | HTTP メソッド | パス | コールバック／before_action | 概要 1 行 | 🟢/🟡/🔴 |
-|---|---|---|---|---|---|
-
-### データ一覧表（DB スキーマ）
-
-```
-view db/schema.rb (もしくは config/database.yml で確認)
-view db/migrate/ (重要マイグレーションだけ)
-```
-
-カラム:
-
-| テーブル | 主要カラム | 外部キー | インデックス | 1 行説明 | 🟢/🟡/🔴 |
-|---|---|---|---|---|---|
-
-### 依存関係一覧表
-
-```
-view Gemfile
-view Gemfile.lock (一覧確認)
-```
-
-| Gem | バージョン | 用途分類 | 接触点（ファイル / 行） | 🟢/🟡/🔴 |
-|---|---|---|---|---|
-
----
-
-## Python / Django
-
-### モジュール一覧表
-
-| ディレクトリ | 役割 |
-|---|---|
-| `<app>/models.py` または `<app>/models/` | Django モデル |
-| `<app>/views.py` または `<app>/views/` | ビュー |
-| `<app>/urls.py` | URL ルーティング |
-| `<app>/serializers.py` | DRF シリアライザ |
-| `<app>/admin.py` | 管理画面 |
-| `<app>/management/commands/` | カスタムコマンド |
-| `<project>/settings.py` | 設定 |
-| `<app>/migrations/` | スキーマ移行 |
-
-### エンティティ一覧表（モデル）
-
-```
-rg "^class (\w+)\(.*models\.Model.*\):" --type py
-rg "^class (\w+)\(.*\):" --type py <app>/models/
-```
-
-カラム: Class / File / 親クラス / 主要 ForeignKey / Manager / 概要 / Confidence
-
-### アクション一覧表
-
-Class-based views と function views の両方:
-```
-rg "^class (\w+)\(.*View.*\):" --type py
-rg "^def (\w+)\(request" --type py
-```
-
-URLconf:
-```
-view <app>/urls.py
-```
-
-### データ一覧表
-
-Django の場合 `migrations/` の自動生成を順に追えば schema が見える。
-- 最新 migration からモデル状態を逆算するか
-- `python manage.py dbshell` 相当の出力例を skill 内で参照（実行不要）
-
----
-
-## JavaScript / TypeScript / React
+## JavaScript / TypeScript / Node.js
 
 ### モジュール一覧表
 
@@ -171,26 +51,25 @@ Django の場合 `migrations/` の自動生成を順に追えば schema が見�
 | `src/api/` または `src/services/` | API 呼び出し |
 | `public/` | 静的アセット |
 
-### エンティティ一覧表（React コンポーネントとクラス）
+### エンティティ一覧表（コンポーネント、型、クラス）
 
 ```
-rg "^(?:export )?(?:default )?function (\w+)\s*\(" --type tsx
-rg "^(?:export )?const (\w+)\s*=" --type tsx
-rg "^(?:export )?class (\w+)" --type tsx
+rg '^(export )?(default )?(async )?(function|const) [A-Z]\w*' -g '*.{jsx,tsx}'
+rg '^(export )?(default )?(abstract )?(class|interface|type|enum) \w+' -g '*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}'
 ```
 
-カラム: Component / File / props 主要 / state 主要 / hook 利用 / 概要 / Confidence
+カラム: 名前 / 種別 / ファイル / 公開される型や props / 概要 / Confidence
 
 ### アクション一覧表（ルートと API エンドポイント）
 
-Next.js App Router:
+Next.js（App Router／Pages Router）
 ```
-glob 'src/app/api/**/route.ts'
+rg --files -g '**/app/**/route.{js,ts}' -g '**/pages/api/**/*.{js,jsx,ts,tsx}'
 ```
 
-Express / Hono:
+Express / Fastify / Hono:
 ```
-rg "(get|post|put|delete|patch)\(['\"]/" src/
+rg "\.(get|post|put|delete|patch)\(\s*['\"]/" -g '*.{js,ts,mjs,cjs,mts,cts}'
 ```
 
 ### データ一覧表
@@ -205,65 +84,9 @@ State store（Zustand / Redux）も entities として別表化:
 rg "create<.*>\(\(" src/store/
 ```
 
----
+### 依存関係一覧表
 
-## Go
-
-### モジュール一覧表
-
-| ディレクトリ | 役割 |
-|---|---|
-| `cmd/` | エントリーポイント |
-| `internal/` | プロジェクト内パッケージ |
-| `pkg/` | 公開パッケージ |
-| `api/` | API 定義 (OpenAPI / protobuf) |
-
-### エンティティ一覧表（型）
-
-```
-rg "^type (\w+) struct" --type go
-rg "^type (\w+) interface" --type go
-```
-
-カラム: Type / Kind (struct/interface) / File / Fields / Methods / 概要 / Confidence
-
-### アクション一覧表（ハンドラー）
-
-```
-rg "^func.*\((?:c|ctx|r|req).*\)\s*\{" --type go
-```
-
-ルーティング:
-```
-rg "(GET|POST|PUT|DELETE|PATCH)\(['\"]/" --type go
-```
-
----
-
-## Java / Kotlin (Spring Boot)
-
-### モジュール一覧表
-
-| ディレクトリ | 役割 |
-|---|---|
-| `src/main/java/**/controller/` | コントローラ |
-| `src/main/java/**/service/` | サービス層 |
-| `src/main/java/**/repository/` | リポジトリ |
-| `src/main/java/**/entity/` または `**/model/` | エンティティ |
-| `src/main/resources/` | 設定 / migrations |
-
-### エンティティ一覧表
-
-```
-rg "@Entity" -A1 --type java
-rg "^(public )?class (\w+)" --type java
-```
-
-### アクション一覧表
-
-```
-rg "@(RestController|Controller|RequestMapping|GetMapping|PostMapping)" --type java
-```
+`package.json` の `dependencies`、`devDependencies`、`peerDependencies` と、プロジェクトで採用しているロックファイルを確認する。モノレポでは対象ワークスペースごとに集計し、外部 API やストレージなどの実行時依存は設定や呼び出し元と紐付ける。
 
 ---
 
@@ -332,10 +155,10 @@ outline モードでは各表の末尾に **「深掘り候補」セクション
 ### 深掘り候補（番号で指示してください）
 
 - **D-001**: M-013 `Issue` クラスの権限ガードロジック [🔴 ASSUMED, 複雑]
-- **D-002**: C-018 `ProjectsController#index` の visibility 判定 [🟡 INFERRED, business-critical]
+- **D-002**: C-018 `listProjects` の visibility 判定 [🟡 INFERRED, business-critical]
 - **D-003**: シーケンス「Issue 通知配信」の subscribers 解決 [未検証, 複雑]
-- **D-004**: 状態遷移「Issue#status` の transition validation [🔴 ASSUMED]
-- **D-005**: dependencies「acts_as_searchable」の検索バックエンド [🟡 INFERRED]
+- **D-004**: 状態遷移「`Issue.status`」の遷移チェック [🔴 ASSUMED]
+- **D-005**: 検索クライアント `@elastic/elasticsearch` の接続先 [🟡 INFERRED]
 ```
 
 ユーザーが `D-001 深掘りして` あるいは `Issue の権限を詳しく` と指示すると、main agent は該当 ID を recognize して chapter-investigator を起動する（Phase 6.5 参照）。

@@ -19,7 +19,7 @@ Phase 1で利用者にテンプレート候補を提示する際の選定ガイ�
 
 ### 想定対象
 - ユーザーが画面を介して操作するシステム
-- PHP(Laravel/Symfony/CakePHP)、Python(Django/Flask)、Ruby(Rails)、Node.js(Next.js/Nuxt/Express)、Java(Spring MVC)など
+- Next.js、Nuxt、React、Vue、Express などを使う JavaScript／TypeScript アプリケーション
 - 認証・セッション管理・画面遷移を伴う
 
 ### 章立て概要
@@ -36,7 +36,7 @@ Phase 1で利用者にテンプレート候補を提示する際の選定ガイ�
 ### 選定基準
 - HTMLレンダリング、テンプレートエンジン使用の証跡
 - セッション管理(`session`, `cookie`)コードの存在
-- ルーティング定義の存在(`routes/`, `urls.py`, etc.)
+- ルーティング定義の存在(`routes/`、Next.js の `app/` や `pages/` など)
 - `views/`, `templates/`, `pages/`ディレクトリ
 
 ---
@@ -45,7 +45,7 @@ Phase 1で利用者にテンプレート候補を提示する際の選定ガイ�
 
 ### 想定対象
 - 定期実行 or イベント駆動のバックグラウンド処理
-- COBOL + JCL、cron / systemd timer、Spring Batch、Apache Airflow、Celery、Sidekiq、AWS Batch / Lambda定時実行
+- cron、systemd タイマー、node-cron、BullMQ、クラウドのスケジューラから起動する Node.js ジョブ
 - データパイプライン(ETL)も含む
 
 ### 章立て概要
@@ -60,7 +60,7 @@ Phase 1で利用者にテンプレート候補を提示する際の選定ガイ�
 - 既知の制約と未確定事項
 
 ### 選定基準
-- スケジューラ設定の存在(crontab、Quartz、Airflow DAG、JCL)
+- スケジューラ設定の存在(crontab、ジョブキューの定期実行設定、クラウドのスケジュール定義)
 - ジョブ実行スクリプトの存在
 - 永続的なUI / API がない、もしくは管理用のみ
 - 大量データ処理の証跡(チャンク処理、バルク操作)
@@ -97,7 +97,7 @@ Phase 1で利用者にテンプレート候補を提示する際の選定ガイ�
 
 ### 想定対象
 - 他のアプリから利用される再利用可能なコード資産
-- npm / pip / composer / gem / NuGetパッケージ
+- npm レジストリで配布される JavaScript／TypeScript パッケージ
 - 内製の共通ライブラリ
 
 ### 章立て概要
@@ -112,7 +112,7 @@ Phase 1で利用者にテンプレート候補を提示する際の選定ガイ�
 - 既知の制約と未確定事項
 
 ### 選定基準
-- パッケージマニフェスト(`package.json` / `setup.py` / `composer.json`等)に`name`, `version`, `main`/`module`が定義されている
+- `package.json` に `name` と `version` があり、`exports`、`main`、`types`、`bin` などで公開エントリーポイントが指定されている
 - 配布前提のディレクトリ構造(`dist/`, `lib/`, `src/`)
 - アプリケーション起動コード(main関数、エントリポイントスクリプト)が存在しない or サンプルのみ
 
@@ -123,7 +123,7 @@ Phase 1で利用者にテンプレート候補を提示する際の選定ガイ�
 Phase 1の偵察結果から、Claudeは以下の手順でテンプレートを推奨する。
 
 ```
-1. パッケージマニフェストに main/module/bin が定義されているか?
+1. package.json に exports/main/module/types/bin が定義されているか?
    YES → ライブラリ起動コードがあるか?
             NO → ライブラリ/SDK仕様書を推奨
             YES → 次へ進む
@@ -227,7 +227,7 @@ OSS公開後、利用者から以下のテンプレートが要望された場�
 - データウェアハウス / DWH仕様書
 - 機械学習パイプライン仕様書
 - インフラ構成書(IaC, Terraform, Kubernetes)
-- モバイルアプリ仕様書(iOS/Android/React Native/Flutter)
+- モバイルアプリ仕様書（Expo／React Native）
 - ブロックチェーン / スマートコントラクト仕様書
 - ゲーム仕様書
 

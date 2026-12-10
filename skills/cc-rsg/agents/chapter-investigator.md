@@ -53,17 +53,14 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 ```markdown
 ## Sources Read
-- `app/models/issue.rb` (lines 1-440)
-- `app/models/project.rb` (lines 1-690)
-- `app/models/user.rb` (lines 1-220)
-- `db/migrate/0042_create_orders.rb` (lines 1-50)
-- `app/models/concerns/soft_delete.rb` (lines 1-95)
+- `src/models/issue.ts` (lines 1-440)
+- `src/models/project.ts` (lines 1-690)
+- `src/models/user.ts` (lines 1-220)
+- `src/db/migrations/0042-create-issues.ts` (lines 1-50)
+- `src/models/soft-delete.ts` (lines 1-95)
 ```
 
-> この例は Rails の規約に従います。PHP、Python（FastAPI／Django）、
-> Java（Spring）、JavaScript／TypeScript（Express／Fastify／Hono）、
-> Ruby on Rails の各一覧は
-> `references/inventory-units.md` を参照してください。
+> インベントリ単位は `references/inventory-units.md` を参照してください。
 
 
 ### STEP B 参照箇所の抽出（必須）
@@ -78,9 +75,9 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 記述例
 
 ```
-[REF: app/models/issue.rb:42-56]
-[REF: app/models/issue.rb:120-145]
-[REF: config/routes.rb:7]
+[REF: src/models/issue.ts:42-56]
+[REF: src/models/issue.ts:120-145]
+[REF: src/routes/issues.ts:7]
 ```
 
 **厳格な書式要件**。仕様書ビューアーは参照を解析してソースへのリンクを表示します。他の書式では通常のテキストになり、レビュー時にソースへ移動できません。
@@ -88,7 +85,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 - **`[REF: path:line]` または `[REF: path:start-end]` のみ**を使います。角括弧、`REF:` 接頭辞、パスと行番号の間のコロンは必須です。
 - パスはワークスペース相対（`app/...` など）で指定します。絶対パスは禁止です。
 - 行番号は整数とし、単一行なら `:42`、範囲なら `:42-56` と書きます。`L42`、`line 42`、` lines 42-56`、丸括弧などの付加表記は使いません。
-- 禁止形式には `Gemfile (lines 1-138)`、`<!-- Gemfile lines 1-138 -->`、`// app.js lines 1-5`、`[REF: Gemfile L1-L138]`、`[REF: Gemfile, lines 1-138]`、行番号のない `[REF: Gemfile]` などがあります。
+- 禁止形式には `package.json (lines 1-138)`、`<!-- package.json lines 1-138 -->`、`// app.js lines 1-5`、`[REF: package.json L1-L138]`、`[REF: package.json, lines 1-138]`、行番号のない `[REF: package.json]` などがあります。
 
 クラス定義、主要メソッド、バリデーション、コールバック、例外処理などを網羅します。**行範囲は正確に指定し**、`:1-500` のように粗い指定は避けます。
 
@@ -97,7 +94,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 本文の説明に参照を組み込みます。
 
 - 各 `[REF: ...]` の前後に、どのような処理が行われるかの説明を入れます。
-- Rails や Django など、フレームワークの一般的な動作だけで章を埋めることは禁止です。
+- フレームワークの一般的な動作だけで章を埋めることは禁止です。
 - 読み取った内容に基づいて**実際のコードの動作**を書きます。
 
 ### STEP D Mermaid 図の追加

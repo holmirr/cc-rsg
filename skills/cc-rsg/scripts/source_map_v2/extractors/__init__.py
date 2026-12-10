@@ -1,13 +1,7 @@
-"""cc-rsg source-map v2 — layer 2: per-language extractor registry.
+"""cc-rsg source-map v2 — JavaScript and TypeScript extractor registry.
 
-Each language gets one extractor (a subclass of ``Extractor``) registered here.
-M0 ships an EMPTY registry: the three-layer skeleton runs end to end, but any
-file whose language has no registered extractor falls back to a coarse
-file-level unit and a loud warning (no silent exclusion — P4 in the design).
-
-M2 adds TypeScript, M3 adds Python, etc. Real extractors use tree-sitter and are
-the only place that pulls the tree-sitter dependency in, keeping M0 dependency
-free.
+When the optional parser is unavailable, the pipeline emits coarse
+file-level units and a warning.
 """
 
 from __future__ import annotations
@@ -33,7 +27,6 @@ class Extractor(ABC):
 
         ``sources`` maps path -> text for every file of this language. Return a
         ``context`` dict handed to each ``extract`` call. Default: no context.
-        Used e.g. to resolve Pydantic base classes across files.
         """
         return {}
 
@@ -68,20 +61,5 @@ def supported_languages() -> list[str]:
     return sorted(_REGISTRY.keys())
 
 
-def _autoload() -> None:
-    """Import bundled language extractors so they self-register.
-
-    Each module guards its own registration on tree-sitter availability, so a
-    missing optional dependency simply leaves that language unregistered (the
-    pipeline then falls back to file-level units + a loud warning).
-    """
-    for mod in ("python_ext", "typescript_ext", "ruby_ext",
-                "php_ext", "java_ext", "csharp_ext",
-                "go_ext", "sql_ext", "cobol_ext"):
-        try:
-            __import__(f"{__name__}.{mod}")
-        except Exception:
-            pass
-
-
-_autoload()
+# Importing registers the bundled extractor when its optional parser is available.
+from . import typescript_ext

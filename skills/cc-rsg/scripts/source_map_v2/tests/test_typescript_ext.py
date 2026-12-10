@@ -61,3 +61,9 @@ def test_express_routes_typed_as_endpoints():
     eps = [u for u in units if u.role == "endpoint"]
     got = {(u.endpoint["method"], u.endpoint["path"]) for u in eps}
     assert ("GET", "/health") in got and ("POST", "/users") in got
+
+
+def test_jsx_component_is_extracted_as_javascript():
+    extractor = extractors.get_extractor("javascript")
+    units = extractor.extract("x/Banner.jsx", "export const Banner = () => <p>Hi</p>;", IdFactory())
+    assert [(u.name, u.role, u.language) for u in units] == [("Banner", "component", "javascript")]

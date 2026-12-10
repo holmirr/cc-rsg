@@ -4,9 +4,8 @@
   layer 2 extractors.get_extractor(language).extract(...)
   layer 3 map to taxonomy + assemble SourceMap (with loud warnings)
 
-M0 goal: this runs end to end on any tree and produces a schema-0.2.0 SourceMap.
-With no extractors registered yet, source files become file-level fallback units
-and each unhandled language raises one warning (deduplicated).
+If the optional parser is unavailable, JavaScript and TypeScript files become
+file-level fallback units and each affected language raises one warning.
 """
 
 from __future__ import annotations
@@ -18,10 +17,10 @@ from . import detect, extractors
 from .model import IdFactory, SourceMap, SourceUnit, fingerprint
 
 DEFAULT_EXCLUDES = [
-    "**/.git/**", "**/node_modules/**", "**/vendor/**", "**/vendor/bundle/**",
-    "**/tmp/**", "**/log/**", "**/coverage/**", "**/.bundle/**",
-    "**/public/assets/**", "**/dist/**", "**/build/**", "**/.venv/**",
-    "**/__pycache__/**", "**/__tests__/**", "**/*.d.ts",
+    "**/.git/**", "**/node_modules/**", "**/vendor/**", "**/.next/**",
+    "**/tmp/**", "**/log/**", "**/coverage/**", "**/.cc-rsg/**",
+    "**/public/assets/**", "**/dist/**", "**/build/**", "**/__tests__/**",
+    "**/*.d.ts", "**/*.d.mts", "**/*.d.cts",
 ]
 
 
@@ -87,7 +86,7 @@ def build_source_map(target: Path, exclude_globs: list[str] | None = None) -> So
         extractor = extractors.get_extractor(language)
         if extractor is None:
             smap.warnings.append(
-                f"language '{language}' has no v2 extractor yet — emitting file-level units only "
+                f"extractor for '{language}' is unavailable; emitting file-level units only "
                 f"({len(files)} file(s), first: {files[0][0]})"
             )
             for rel, source in files:
