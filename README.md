@@ -152,14 +152,14 @@ Inventory **granularity rules** are also built in: minimum count (`max(50, file_
 
 ### Mechanical source map v2 (role-typed)
 
-`scripts/source_map_v2/` emits role-typed JavaScript and TypeScript units, including named declarations, React components, and API endpoints. It reads `package.json` for framework hints and emits schema 0.2.0. Without the optional `tree-sitter` and `tree-sitter-typescript` packages, it emits file-level units and a warning. Run the following from the project being documented.
+Phase 2 uses `scripts/source-map.py` as its stable entrypoint. It delegates to `scripts/source_map_v2/`, which emits schema 0.2.0 role-typed JavaScript and TypeScript units, including non-exported named declarations, React components, and API endpoints. It also reads `package.json` for framework hints.
+
+Pinned `tree-sitter` and `tree-sitter-typescript` versions are bundled in `scripts/requirements-source-map.txt`. On first use, they are installed into a Python-version-specific directory under `${XDG_CACHE_HOME:-~/.cache}/cc-rsg/python-deps/` using `python -m pip`, `pip3`/`pip`, or `uv`. The global Python environment is not modified. Installation requires one of those installers and package-index access. Set `CC_RSG_AUTO_INSTALL=0` to disable installation; if the parser remains unavailable, extraction falls back to file-level units with warnings.
 
 ```bash
-PYTHONPATH="/absolute/path/to/cc-rsg/skills/cc-rsg/scripts" \
-  python3 -m source_map_v2 --target . --output .cc-rsg/source-map-v2.json
+python3 /absolute/path/to/cc-rsg/skills/cc-rsg/scripts/source-map.py \
+  --target . --output .cc-rsg/source-map.json
 ```
-
-Phase 2 uses `source-map.py` (v1), which runs with the Python 3 standard library.
 
 ---
 
@@ -234,7 +234,7 @@ cc-rsg/
         │       ├── SKILL.phase3-stepG.md  # Phase 3 STEP G override
         │       └── chapter-investigator.md  # Mode-B sub-agent (return-value contract)
         └── scripts/
-            ├── source-map.py            # Phase 2: source unit auto-extraction (v1)
+            ├── source-map.py            # Phase 2: stable entrypoint backed by v2
             ├── source_map_v2/           # v2: role-typed, framework-aware, tree-sitter extractor for JavaScript / TypeScript
             │   ├── taxonomy.py          #   role vocabulary (5 universal tables)
             │   ├── model.py             #   source-map.json schema 0.2.0
@@ -267,7 +267,7 @@ Currently **v0.7.0** (source-map v2: a role-typed, framework-aware, tree-sitter-
 - ~~v0.4: English-base migration of the entire skill bundle; bilingual output via `output_language`; README flipped to English-first~~ (done)
 - ~~v0.5: Mermaid styling contract (host-themed palette), `user_custom_deliverables` enforcement, strict `[REF: path:line]` format, Phase 5 skip prevention, intent-vs-delivery audit, optional Context Optimization mode B variant~~ (done)
 - ~~v0.6: Phase 0 bundle staging into `.cc-rsg/skill/`, `[REF:]` placeholder consistency (no leading `L`), Sources Read counter fix~~ (done)
-- ~~v0.7: `scripts/source_map_v2/` — role-typed, framework-aware, tree-sitter-based mechanical source map (schema 0.2.0). Framework detection and coexistence with v1 `source-map.py`~~ (done)
+- ~~v0.7: `scripts/source_map_v2/` — role-typed, framework-aware, tree-sitter-based mechanical source map (schema 0.2.0), exposed through the standard `source-map.py` entrypoint~~ (done)
 - v0.8: UI for custom categories, templates added based on user feedback; wire source-map v2 role typing into Phase 2 inventory
 - v1.0: Stable release after several real-project applications
 
@@ -480,14 +480,14 @@ Claude Code を起動し、`/help` でスキル一覧に `cc-rsg` が表示さ�
 
 ### 機械ソースマップ v2(役割型付き)
 
-`scripts/source_map_v2/` は、JavaScript／TypeScript の型や関数、React コンポーネント、API エンドポイントなどを役割付きのソース単位（schema 0.2.0）として出力します。`package.json` からフレームワークを判定します。オプション依存の `tree-sitter` と `tree-sitter-typescript` がない場合は、ファイル単位を出力して警告します。対象プロジェクトのルートで次のコマンドを実行できます。
+Phase 2 の安定した入口は `scripts/source-map.py` です。内部で `scripts/source_map_v2/` に処理を委譲し、非 export の宣言を含む JavaScript／TypeScript の型や関数、React コンポーネント、API エンドポイントなどを役割付きのソース単位（schema 0.2.0）として出力します。`package.json` からフレームワークも判定します。
+
+`tree-sitter` と `tree-sitter-typescript` のバージョン固定定義は `scripts/requirements-source-map.txt` に同梱します。初回利用時、`python -m pip`、`pip3` / `pip`、または `uv` を使って `${XDG_CACHE_HOME:-~/.cache}/cc-rsg/python-deps/` 以下のPythonバージョン別ディレクトリへ導入します。グローバル環境は変更しません。導入にはいずれかのインストーラとパッケージ索引への接続が必要です。`CC_RSG_AUTO_INSTALL=0` で自動導入を無効化できます。解析器が利用できない場合は、警告付きでファイル単位へフォールバックします。
 
 ```bash
-PYTHONPATH="/absolute/path/to/cc-rsg/skills/cc-rsg/scripts" \
-  python3 -m source_map_v2 --target . --output .cc-rsg/source-map-v2.json
+python3 /absolute/path/to/cc-rsg/skills/cc-rsg/scripts/source-map.py \
+  --target . --output .cc-rsg/source-map.json
 ```
-
-Phase 2 では、Python 3 の標準ライブラリで動く `source-map.py`（v1）を使います。
 
 ---
 
@@ -562,7 +562,7 @@ cc-rsg/
         │       ├── SKILL.phase3-stepG.md  # Phase 3 STEP G の上書き
         │       └── chapter-investigator.md  # mode B 用 sub-agent(return-value 契約)
         └── scripts/
-            ├── source-map.py            # Phase 2: ソースユニット自動抽出 (v1)
+            ├── source-map.py            # Phase 2: v2 を利用する安定した入口
             ├── source_map_v2/           # v2: JavaScript／TypeScript 用の役割付き抽出器
             │   ├── taxonomy.py          #   役割語彙 (5普遍テーブル)
             │   ├── model.py             #   source-map.json schema 0.2.0
@@ -595,7 +595,7 @@ cc-rsg/
 - ~~v0.4: スキル本体一式の英語ベース化、`output_language` によるバイリンガル出力、README 英語先頭化~~(済)
 - ~~v0.5: Mermaid 配色契約(ホストテーマパレット)、`user_custom_deliverables` 強制化、strict `[REF: path:line]` 形式、Phase 5 skip 防止、intent-vs-delivery 監査、Context Optimization mode B(オプション)~~(済)
 - ~~v0.6: Phase 0 でのバンドル `.cc-rsg/skill/` への stage、`[REF:]` プレースホルダの整合(先頭 `L` 廃止)、Sources Read カウンタ修正~~(済)
-- ~~v0.7: `scripts/source_map_v2/` — 役割型付き・フレームワーク対応・tree-sitter ベースの機械ソースマップ(schema 0.2.0)。フレームワーク検出と v1 `source-map.py` との併用~~(済)
+- ~~v0.7: `scripts/source_map_v2/` — 役割型付き・フレームワーク対応・tree-sitter ベースの機械ソースマップ(schema 0.2.0)。標準の `source-map.py` 入口から利用~~(済)
 - v0.8: カスタムカテゴリのUI追加、利用フィードバックを受けたテンプレート追加、source-map v2 の役割型付けを Phase 2 インベントリへ接続
 - v1.0: 数件の実プロジェクト適用後、安定版として公開
 

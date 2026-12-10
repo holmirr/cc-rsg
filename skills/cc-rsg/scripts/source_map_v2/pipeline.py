@@ -13,7 +13,7 @@ from __future__ import annotations
 import fnmatch
 from pathlib import Path
 
-from . import detect, extractors
+from . import DEPENDENCY_WARNINGS, detect, extractors
 from .model import IdFactory, SourceMap, SourceUnit, fingerprint
 
 DEFAULT_EXCLUDES = [
@@ -66,6 +66,7 @@ def build_source_map(target: Path, exclude_globs: list[str] | None = None) -> So
     project_root = detect.find_project_root(target)
     hints = detect.detect_frameworks(project_root)
     smap = SourceMap(target_root=target.name, detected_frameworks=hints)
+    smap.warnings.extend(DEPENDENCY_WARNINGS)
 
     # Pass 1: gather sources grouped by language (so extractors can prescan).
     by_language: dict[str, list[tuple[str, str]]] = {}

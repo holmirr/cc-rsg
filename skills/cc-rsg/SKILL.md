@@ -365,7 +365,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
    ...
    ```
 
-   もっともらしい表でも、この例では `issue.rb` を読んでいません。🟡 は grep による検出のみで、本文を読んでいないことを表します。Phase 2 でこうした判断を示さず、Phase 3 で実際の `view` 結果に基づいて表を埋めます。
+   もっともらしい表でも、この例では `issue.ts` を読んでいません。🟡 は grep による検出のみで、本文を読んでいないことを表します。Phase 2 でこうした判断を示さず、Phase 3 で実際の `view` 結果に基づいて表を埋めます。
 
 2. **WBSの作成**
    - 各章を埋めるためのサブタスクを定義する。1サブタスク=1サブエージェントの想定。
@@ -410,7 +410,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFe
      --target <target root> \
      --output .cc-rsg/source-map.json
    ```
-   JavaScript／TypeScript のエクスポートと、関連する設定・ビュー・スタイルが `SRC-NNNN` として列挙される。STEP C で対象フレームワークのルートや未抽出の単位を補う。
+   v2 抽出器が JavaScript／TypeScript の export／非 export 宣言、コンポーネント、API エンドポイントなどを役割付きの `SRC-NNNN` として列挙する。固定依存は `scripts/requirements-source-map.txt` に同梱され、初回実行時にユーザーキャッシュへ自動導入される。グローバル環境を変更したくない場合は `CC_RSG_AUTO_INSTALL=0` を指定する。依存を導入できない場合は警告付きでファイル単位へフォールバックするため、`source-map.json` の `warnings` を必ず確認し、STEP C で未抽出の単位を補う。
 
    **STEP B（必須）**: `source-map.json` の `stats.files_scanned` から最低 INV 件数を算出:
    ```

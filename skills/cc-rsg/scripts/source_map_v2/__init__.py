@@ -9,6 +9,16 @@ Public surface:
 
 from __future__ import annotations
 
+import os
+
+from bootstrap_dependencies import ensure_source_map_dependencies
+
+DEPENDENCY_WARNINGS: list[str] = []
+_auto_install = os.environ.get("CC_RSG_AUTO_INSTALL", "1") != "0"
+_bootstrap_warning = ensure_source_map_dependencies(enabled=_auto_install)
+if _bootstrap_warning:
+    DEPENDENCY_WARNINGS.append(_bootstrap_warning)
+
 from .model import SCHEMA_VERSION, SourceMap, SourceUnit
 from .pipeline import build_source_map
 
