@@ -1,80 +1,79 @@
-#### STEP G: Per-chapter sub-agent delegation with manifest relay (mode B)
+#### STEP G マニフェストへの引き継ぎを伴う章単位の委任（モード B）
 
-When **Context Optimization mode B** is active, **delegate each chapter to an isolated `chapter-investigator` sub-agent** and process only the path and a summary from the return value. The body is written directly to `drafts/NN-slug.md` by the sub-agent. The main agent does not hold the chapter body; it reads the file with the Read tool only when needed.
+**コンテキスト最適化モード B** が有効な場合、**章ごとに独立した `chapter-investigator` サブエージェントに委任**し、戻り値のパスと要約のみを処理します。サブエージェントは `drafts/NN-slug.md` に本文を直接保存します。メインエージェントは必要なときにだけ Read ツールでそのファイルを読みます。
 
-**G-1. Sub-agent invocation template:**
+**G-1. サブエージェント呼び出しのテンプレート**
 
 ```
 task(
-  description="ch05 data-model investigation",
+  description="ch05 データモデルの調査",
   prompt="""
-You are the chapter-investigator handling Chapter 5: Data Model.
+あなたは第5章「データモデル」を担当する chapter-investigator です。
 
-Target inventory_ids:
+対象の inventory_ids
 - INV-012 (Project)
 - INV-013 (Issue)
 - INV-014 (User)
 - INV-015 (Role)
 
-Corresponding real sources (Read these):
+対応する実ソース（Read ツールで読むこと）
 - app/models/project.rb
 - app/models/issue.rb
 - app/models/user.rb
 - app/models/role.rb
-- db/schema.rb (relevant portions)
+- db/schema.rb（関連部分）
 
-Draft output path: .cc-rsg/drafts/05-data-model.md
+下書きの出力先は .cc-rsg/drafts/05-data-model.md です。
 
-Quality bar:
-- Body ≥ 200 lines
-- [REF: path:Lstart-Lend] ≥ 10
-- fenced code blocks ≥ 3
-- Mermaid diagrams ≥ 1 (ER diagram)
-- ≥ 5 files under ## Sources Read
+品質基準
+- 本文は 200 行以上
+- [REF: path:Lstart-Lend] は 10 件以上
+- フェンス付きコードブロックは 3 個以上
+- Mermaid 図は 1 枚以上（ER 図）
+- ## Sources Read に 5 ファイル以上
 
-[mode B IMPORTANT] In the task return text, include **only the path and a
-summary** — do NOT paste the chapter body. Save the detail questions to
-the trailing <!-- DETAIL_QUESTIONS --> comment in
-drafts/05-data-model.md, and list only the top 5 in the return value.
+【モード B の重要事項】タスクの戻り値には**パスと要約のみ**を含め、
+章本文は貼り付けないでください。詳細な質問は drafts/05-data-model.md
+末尾の <!-- DETAIL_QUESTIONS --> コメントに保存してください。
+戻り値には上位 5 件のみ列挙します。
 
-NOTE: If goal.output_language == "ja", render the chapter body, headings,
-prose, and detail-question text in Japanese. Keep code blocks, file
-paths, JSON keys, [REF: ...] markers, and the literal heading
-"## Sources Read" in English.
+goal.output_language == "ja" なら、章本文、見出し、説明文、
+詳細な質問を日本語で書いてください。コードブロック、ファイルパス、
+JSON キー、[REF: ...] マーカーと固定見出し「## Sources Read」は
+英語のまま維持してください。
 """,
   subagent_type="chapter-investigator"
 )
 ```
 
-**G-2. Processing the sub-agent's return value (main agent's responsibility):**
+**G-2. サブエージェントの戻り値の処理（メインエージェントの担当）**
 
-The sub-agent returns 4 blocks; process them in order:
+サブエージェントの戻り値は 4 ブロックです。以下の順で処理します。
 
-1. **Key findings** — surface in the conversation to share the chapter's summary.
-2. **Detail questions raised** — append the top 5 entries to `questions.json`.
-3. **Manifest line** — **append** one line to `.cc-rsg/state/manifest.md` (see G-3).
-4. Then **proceed to the next chapter without reading the body**. Open `drafts/NN-slug.md` with the Read tool only when Phase 4 verification or cross-chapter consistency requires it.
+1. **主な調査結果**を会話で提示し、章の要点を共有します。
+2. **調査中に生じた詳細な質問**の上位 5 件を `questions.json` に追加します。
+3. **マニフェストの行**を `.cc-rsg/state/manifest.md` に 1 行**追記**します（G-3 を参照）。
+4. **本文を読まずに次の章へ進みます**。Phase 4 の検証や章間の整合性確認で必要な場合のみ、Read ツールで `drafts/NN-slug.md` を開きます。
 
-**G-3. Manifest update:**
+**G-3. マニフェストの更新**
 
-After every per-chapter `task` completes, append a row to `.cc-rsg/state/manifest.md`. If the file does not exist, create it with the Write tool and the header:
+章単位の `task` が一つ完了するたびに、`.cc-rsg/state/manifest.md` に 1 行を追記します。ファイルが存在しない場合は、Write ツールで次の見出しを含むファイルを作成します。
 
 ```markdown
-# cc-rsg Drafts Manifest
+# cc-rsg 下書きマニフェスト
 
-| NN | slug | path | inventory_ids | lines | key topic |
+| NN | slug | path | inventory_ids | 行数 | 主なトピック |
 |----|------|------|----------------|------|----------------|
-| 05 | data-model | .cc-rsg/drafts/05-data-model.md | INV-012,INV-013,INV-014,INV-015 | 234 | Project / Issue / User / Role relationships |
+| 05 | data-model | .cc-rsg/drafts/05-data-model.md | INV-012,INV-013,INV-014,INV-015 | 234 | Project、Issue、User、Role の関係 |
 ```
 
-This manifest is the **single entry point** when the main agent needs a chapter-level overview in Phase 4 / 5 / 6. Because the chapter body never enters the conversation history, the main agent first reads the manifest and only then opens the specific chapter via the Read tool.
+メインエージェントが Phase 4／5／6 で章単位の概要を必要とするときは、**このマニフェストを入口とします**。章本文は会話履歴に入らないので、最初にマニフェストを読み、その後、該当する章だけを Read ツールで開きます。
 
-**G-4. Important constraints:**
+**G-4. 重要な制約**
 
-- **Sequential execution (parallelism 1)**: Each invocation of the Task tool dispatches a fresh sub-agent in an isolated context. The main agent waits for each sub-agent before issuing the next; total time is similar to in-process processing, but the isolated per-chapter contexts improve quality.
-- **Prompt cache is NOT shared**: each sub-agent has an isolated LLM context, so token usage is 5–10× the main agent. **The sub-agent writes the chapter draft directly via the Write tool** (saved as a file, NOT returned in the task result text). The main agent only reads the 4 return blocks.
-- **Invoke once per chapter**. Bundling all chapters into one `task` call defeats the purpose (isolated contexts disappear).
-- **If the return value contains the chapter body**, re-run that chapter's task (re-emphasise in the prompt: "return value contains only the path and the summary — do NOT paste the body").
+- **逐次実行（並列度 1）**。Task ツールの呼び出しごとに、新しい独立したコンテキストでサブエージェントを起動します。メインエージェントは各サブエージェントの完了を待ってから次を呼び出します。総所要時間はメインエージェント内での処理と同程度で、章ごとの独立したコンテキストにより品質が向上します。
+- **プロンプトキャッシュは共有しません**。各サブエージェントが独立した LLM コンテキストを持つため、トークン使用量はメインエージェントの 5～10 倍です。**章の下書きはサブエージェントが Write ツールでファイルに直接保存します**。メインエージェントが読むタスク結果は指定の 4 ブロックです。
+- **各章につき 1 回だけ呼び出します**。全章を 1 回の `task` 呼び出しにまとめると、章ごとにコンテキストを分離できません。
+- **戻り値に章本文が含まれていた場合**は、その章のタスクを再実行します。プロンプトで「戻り値はパスと要約のみとし、本文は貼り付けない」と改めて明示します。
 
-**When the `Task` tool is unavailable or chapter delegation is not desired**, the main agent performs STEP A-F per chapter itself.
-
+**`Task` ツールを利用できない場合や委任を希望しない場合**は、メインエージェントが各章の STEP A～F を実行します。

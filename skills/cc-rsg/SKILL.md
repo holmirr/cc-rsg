@@ -1,187 +1,187 @@
 ---
 name: cc-rsg
-description: Reverse-engineer comprehensive specification documents from existing codebases through goal-driven reconnaissance, WBS-based parallel investigation, and iterative question-bank dialogue.
+description: 目的に沿った予備調査、WBS に基づく並列調査、質問バンク（Question Bank）を使った反復的な対話を通じて、既存のコードベースから包括的な仕様書を逆生成します。
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, AskUserQuestion, WebFetch, WebSearch
 ---
 
 # cc-rsg (Claude Code Reverse Spec Generator)
 
-A general-purpose framework that reverse-engineers maintenance- or delivery-targeted specification documents from existing codebases (legacy or current).
+既存のコードベース(レガシーまたは現役を問わず)から、メンテナンス担当者あるいは納品先顧客に向けた仕様書を逆生成する汎用フレームワーク。
 
-This skill operates in the "code → spec" direction; it is the symmetric counterpart of `cc-sdd` (Spec Driven Development). Both belong to the same family of tools.
+「コードから仕様へ」を扱うスキルです。仕様駆動開発（Spec Driven Development）の `cc-sdd` とは逆方向を扱い、同じ系譜に属します。
 
-> **🌐 Language policy: English is the base language; Japanese is opt-in.**
+> **🌐 出力言語の方針。既定は英語で、日本語も選択できます。**
 >
-> The default for `goal.json.output_language` is `"en"` (or the user's
-> UI-language hint passed from the parent harness). Phase 0 MUST ask
-> the user to confirm. After Phase 0, **all deliverables follow
-> `output_language`**: en (default) → English; ja → Japanese.
+> `goal.json.output_language` の既定値は `"en"` です。親ハーネスから
+> 利用者の UI 言語が渡された場合はそれを初期選択に反映します。Phase 0 で
+> 利用者に確認し、以後の**すべての成果物は
+> `output_language` に従います**。en（既定）は英語、ja は日本語です。
 >
-> Internal markers, JSON keys, file names (ASCII slug), `[REF: ...]`,
-> `[CONFIDENCE: ...]`, enum values, and the literal heading `## Sources Read`
-> stay **English forever** regardless of `output_language`. The entire
-> skill bundle (SKILL.md, `agents/`, `variants/`, `templates/`, `references/`,
-> and `scripts/` docstrings/messages) is English-base. When
-> `output_language == "ja"`, the agent renders deliverable text
-> (chapter body, AskUserQuestion bodies, progress messages, etc.) in
-> Japanese while preserving every machine-readable element verbatim.
+> 内部マーカー、JSON キー、ファイル名（ASCII スラッグ）、`[REF: ...]`、
+> `[CONFIDENCE: ...]`、列挙値、固定見出し `## Sources Read` は、
+> `output_language` にかかわらず**英語のまま維持します**。上流版の
+> スキル一式（SKILL.md、`agents/`、`variants/`、`templates/`、`references/`、
+> `scripts/` の docstring やメッセージ）は英語を原文とします。
+> `output_language == "ja"` の場合は、成果物の文面（章本文、
+> AskUserQuestion の質問文、進捗メッセージなど）を日本語で生成します。
+> 機械可読要素はすべて原文のまま維持します。
 
 ---
 
-## Design principles
+## 設計原則
 
-This skill operates under the following 11 principles. They are mutually reinforcing; if any one breaks, the reliability of the whole skill collapses.
+このスキルは以下11の原則に基づいて動作する。原則同士は相互補完的であり、いずれかが破綻するとスキル全体の信頼性が失われる。
 
-1. **Goal-driven**: Phase 0 fixes the goal through a 5-question choice-based dialogue and persists it to `.cc-rsg/goal.json`. All subsequent phases reference this goal.
-2. **Hybrid template decision**: Supports three template sources — the user's own template, a Claude-recommended template (derived from reconnaissance), or a user-adjusted version of the recommendation.
-3. **Reference-based inventory unit selection**: `references/inventory-units.md` lists typical units per language/framework; the relevant patterns for the target codebase are chosen from there.
-4. **Gap-prevention is anchored on inventory-based verification**: Enumerate every extractable unit from the code and mechanically check whether the spec covers each one.
-5. **Question Bank is populated at 3 moments**: end of reconnaissance (high-level questions), during sub-agent investigation (detail questions), and at verification (consistency questions). Classified into 7 standard categories.
-6. **Sub-agents decide dynamically based on question severity**: Critical → leave the section blocked. Important / nice-to-have → proceed with an inference, leaving a marker.
-7. **Question merge is automatic only for "obviously identical"**: "Similar but subtly different" questions are grouped and surfaced to the user for judgement.
-8. **The dialogue protocol is Claude-driven**: Choice-based questions are the default; free-form input is a fallback. AskUserQuestion-style choice UIs are exploited to the maximum.
-9. **Unanswerable questions are marked `abandoned`**: They are explicitly recorded in the final spec under "unresolved items", never hidden.
-10. **Dual-consumer handling is reduced to one in goal definition**: If multiple views are needed, restart instead of overloading a single spec.
-11. **Output language is chosen in Phase 0 (English / 日本語) — English is the BASE language**: The very first dialogue is bilingual (English first, then Japanese). The default selection is provided by the parent harness's initial prompt (the user's UI-language hint; falls back to `"en"`). The answer is persisted to `.cc-rsg/goal.json` as `output_language` (`"en"` or `"ja"`). All subsequent natural-language output — AskUserQuestion bodies and choices, progress messages, confirmation summaries, generated spec body and chapter titles, `questions.json` `body` / `answer`, Phase 4 verification reports, resume messages — uses that language. Internal identifiers and machine-readable elements — state keys (`current_phase` etc.), IDs (`Q-XXX` / `INV-XXX`), file names (ASCII slug), `[REF: file:lines]`, `[CONFIDENCE: HIGH|MED|LOW]`, `[ASK SME]`, `[ASSUMED: ...]`, `[BLOCKED: ...]` marker names, and `goal.json` enum values (`primary_reader: "maintenance_developer"` etc.) — stay English **regardless of `output_language`**. The literal `## Sources Read` heading also stays English (so `coverage-check.py` pattern-matches it). The entire skill bundle (this SKILL.md, `agents/`, `variants/`, `templates/*.md`, `references/*.md`, and `scripts/*.py` docstrings / messages) is English-base. When `output_language == "ja"`, the agent dynamically renders deliverable text (chapter body, AskUserQuestion bodies, progress messages, etc.) in Japanese while preserving every machine-readable element verbatim.
-
----
-
-## Mermaid styling contract (mandatory)
-
-Every Mermaid diagram emitted into `drafts/` or `final/` MUST be **structure-only — no color, no node-level fill, no per-node styling**. The rendering host supplies a theme-aware palette via CSS variables (`--mermaid-node-bg`, `--mermaid-line`, etc.) and switches it on light / dark / auto theme changes. Hardcoded colors in the diagram source **override the host palette**, break dark mode, and look "decorated by whim" because the agent has no spec-defined convention to follow.
-
-**Forbidden** in Mermaid source:
-
-- ❌ `style A fill:#e1f5ff` / `style B fill:#fff9c4` / any per-node `style ... fill:`
-- ❌ `classDef foo fill:#...` / `class A foo` color-bearing class definitions
-- ❌ `stroke:#...` / `color:#...` / any hex / rgb / named-color literal anywhere in the diagram body
-- ❌ `linkStyle 0 stroke:#...,stroke-width:3px` (color part forbidden; width-only is fine)
-
-**Allowed** (these convey structure, not decoration):
-
-- ✅ Edge arrow types (`-->`, `-.->`, `==>`, `--x`, `--o`)
-- ✅ Edge labels (`A -->|owns| B`)
-- ✅ Node shapes (`A[...]`, `A(...)`, `A{...}`, `A>...]`, `A((...))`) — shape carries meaning (rectangle / round / diamond / etc.)
-- ✅ Subgraphs (`subgraph Group ... end`) for grouping
-- ✅ Diagram types (`graph TB`, `flowchart LR`, `sequenceDiagram`, `erDiagram`, `stateDiagram-v2`, `classDiagram`)
-- ✅ Direction modifiers (`TB`, `LR`, etc.) on the top line
-
-**Why this contract exists**: in a previous run the agent emitted `style A fill:#e1f5ff` etc. in one chapter (and only one chapter, inconsistently), picking pale Material-Design colors based on its own interpretation of node semantics. There is **no convention recorded in this skill** that maps semantics to colors, so any color the agent picks is fabricated. Removing color from the source lets the host's themed palette do its job consistently across all diagrams.
-
-If a particular node needs visual emphasis, use **shape** (e.g. diamond for decision, double-circle for terminal state) — not color.
+1. **ゴール駆動**: Phase 0で5問の選択型対話によりゴールを確定し、`.cc-rsg/goal.json`に永続化。全フェーズで参照される。
+2. **テンプレートのハイブリッド決定**: 利用者が用意したテンプレート、Claudeが偵察結果から推奨するテンプレート、推奨を利用者が手直ししたものの三方向に対応する。
+3. **インベントリ単位の参照ベース選択**: `references/inventory-units.md`に言語・フレームワーク別の典型単位を列挙し、対象コードベースに該当するパターンを選択する。
+4. **抜け漏れ防止はインベントリベース検証を主軸とする**: コードから抽出可能な単位を全件列挙し、仕様書がそれらをカバーしているかを機械的に検査する。
+5. **Question Bankは3タイミングで生成する**: 偵察末尾(大局的疑問)、サブエージェント実行中(詳細疑問)、検証時(整合性疑問)。7標準カテゴリで分類する。
+6. **サブエージェントは疑問の深刻度で動的判断する**: criticalなら章を保留、important / nice-to-haveなら推測で進めつつマーカーを残す。
+7. **疑問の統合は「明らかに同一」のみ自動マージする**: 「似ているが微妙に違う」はグループ化してユーザーに判断を求める。
+8. **対話プロトコルはClaudeが自動駆動する**: 選択肢提示を基本とし、自由入力は余白として用意。AskUserQuestion等の選択型UIを最大限活用する。
+9. **回答不能な疑問は`abandoned`としてマークする**: 最終仕様書に「未確定事項」として明示的に記載する。隠さない。
+10. **二重消費者対応はゴール定義で1つに絞る**: 複数ビューが必要なら再起動で対応する。
+11. **出力言語は Phase 0 で選択する（English / 日本語）。既定は英語**。最初の対話は英語、日本語の順で両方を提示します。既定の選択肢は親ハーネスの初期プロンプトで渡された UI 言語に従い、ヒントがなければ `"en"` を使います。回答は `.cc-rsg/goal.json` の `output_language`（`"en"` または `"ja"`）に保存します。その後の自然言語出力（AskUserQuestion の質問文と選択肢、進捗メッセージ、確認の要約、仕様書本文と章タイトル、`questions.json` の `body` と `answer`、Phase 4 の検証レポート、再開メッセージ）には選択された言語を使います。状態キー（`current_phase` など）、ID（`Q-XXX` / `INV-XXX`）、ファイル名（ASCII スラッグ）、`[REF: file:lines]`、`[CONFIDENCE: HIGH|MED|LOW]`、`[ASK SME]`、`[ASSUMED: ...]`、`[BLOCKED: ...]` のマーカー名、`goal.json` の列挙値（`primary_reader: "maintenance_developer"` など）は、`output_language` にかかわらず英語のまま維持します。`coverage-check.py` が照合する固定見出し `## Sources Read` も英語のまま維持します。上流版のスキル一式（本ファイル、`agents/`、`variants/`、`templates/*.md`、`references/*.md`、`scripts/*.py` の docstring やメッセージ）は英語を原文とします。`output_language == "ja"` の場合、エージェントは機械可読要素をそのまま残し、章本文や質問文、進捗メッセージなどを日本語で生成します。
 
 ---
 
-## 6-phase state machine overview
+## Mermaid のスタイル規約（必須）
 
-The skill is implemented as a 6-phase state machine. Progress is tracked in `.cc-rsg/state.json` and is pause-and-resume safe.
+`drafts/` または `final/` に出力するすべての Mermaid 図は、**構造のみを記述します**。色やノードごとの塗りつぶし、個別スタイルは指定しません。描画ホストは CSS 変数（`--mermaid-node-bg`、`--mermaid-line` など）で配色を提供し、ライト／ダーク／自動のテーマ設定に応じて切り替えます。図に色を直接書くと**ホストの配色を上書きし**、ダークモードの表示が崩れます。仕様に色の規約がないため、図ごとの配色も不統一になります。
 
-| Phase | Name | Main deliverables |
+**Mermaid ソース内の禁止事項**
+
+- ❌ `style A fill:#e1f5ff`、`style B fill:#fff9c4` など、ノード単位の `style ... fill:` 指定
+- ❌ `classDef foo fill:#...` や `class A foo` による色付きクラスの定義や適用
+- ❌ `stroke:#...`、`color:#...` など、図の本文に書く 16 進数、RGB、名前付きの色指定
+- ❌ `linkStyle 0 stroke:#...,stroke-width:3px` のような色指定。線幅のみなら使用可能
+
+**構造を表すために使用できる要素**
+
+- ✅ エッジの矢印の種類（`-->`、`-.->`、`==>`、`--x`、`--o`）
+- ✅ エッジのラベル（`A -->|owns| B`）
+- ✅ ノードの形状（`A[...]`、`A(...)`、`A{...}`、`A>...]`、`A((...))`）。四角形、角丸、ひし形などの形状で意味を伝える
+- ✅ サブグラフ（`subgraph Group ... end`）によるグループ化
+- ✅ 図の種類（`graph TB`、`flowchart LR`、`sequenceDiagram`、`erDiagram`、`stateDiagram-v2`、`classDiagram`）
+- ✅ 先頭行の方向指定（`TB`、`LR` など）
+
+以前の実行では、エージェントがノードの意味を独自に解釈し、ある一章にだけ `style A fill:#e1f5ff` などで淡いマテリアルデザインの配色を指定しました。このスキルには意味と色を対応付ける規約がありません。図のソースから色指定を外すことで、ホストのテーマ配色をすべての図に統一して適用できます。
+
+ノードを強調するには、判定にひし形、終了状態に二重円を使うなど、**形状**で表現します。
+
+---
+
+## 6フェーズ状態マシンの全体像
+
+スキル全体は以下6フェーズの状態マシンとして実装される。各フェーズは`.cc-rsg/state.json`で進捗管理され、中断・再開可能。
+
+| Phase | 名称 | 主たる成果物 |
 |-------|------|------------|
-| 0 | Setup & Goal | `.cc-rsg/goal.json` |
-| 1 | Recon & Template | `recon-report.md`, template selection result |
-| 2 | Plan & WBS | `inventory.json`, `wbs.json` |
-| 3 | Investigate | `drafts/*.md` (per-chapter drafts) |
-| 4 | Verify | coverage report, consistency questions |
-| 5 | Refine via Dialogue | resolved `questions.json` |
-| 6 | Deliver | final spec under `final/` |
+| 0 | セットアップとゴールの定義 | `.cc-rsg/goal.json` |
+| 1 | 予備調査とテンプレートの選定 | `recon-report.md`, テンプレート選定結果 |
+| 2 | 計画と WBS の作成 | `inventory.json`, `wbs.json` |
+| 3 | コードの調査と章の執筆 | `drafts/*.md`(各章ドラフト) |
+| 4 | 検証と差し戻し | カバレッジレポート、整合性疑問 |
+| 5 | 対話による仕様の精緻化 | 解消された`questions.json` |
+| 6 | 納品 | `final/`配下の最終仕様書一式 |
 
-Each phase is defined in detail in the sections below.
+各フェーズの詳細は次節以降で定義する。
 
 ---
 
-## Phase 0: Setup & Goal
+## Phase 0 セットアップとゴールの定義
 
-### Purpose
-Right after the skill starts, fix the scope and the goal. Every later decision derives from the goal defined here.
+### 目的
+スキル起動直後に、対象範囲とゴールを確定する。これ以降のすべての判断はここで定義したゴールに従属する。
 
-### Procedure
+### 動作手順
 
-1. **Project confirmation**
-   - Start from the current working directory and identify the target project.
-   - Ask the user "Is this the right root directory for the target codebase?". If not, obtain the correct path.
+1. **プロジェクト確認**
+   - 現在のワーキングディレクトリを起点として、対象プロジェクトの所在を確認する。
+   - 利用者に「対象とするコードベースのルートディレクトリはここで合っていますか?」と問う。違う場合は正しいパスを取得する。
 
-2. **Initialize the state directory**
-   - Create the `.cc-rsg/` directory.
-   - **Stage the skill bundle into `.cc-rsg/skill/`**: every helper invocation in this document refers to the scripts and references through a `.cc-rsg/skill/...` path (e.g. `python .cc-rsg/skill/scripts/source-map.py ...`, `Consult .cc-rsg/skill/references/outline-tables.md`). Those paths only resolve if the bundle is copied next to the target repo's working directory. Copy this skill's `scripts/`, `references/`, `templates/`, and `agents/` directories into `.cc-rsg/skill/` once, at the start of Phase 0:
+2. **状態ディレクトリの初期化**
+   - `.cc-rsg/`ディレクトリを作成。
+   - **スキル一式を `.cc-rsg/skill/` にコピーする**。この文書の補助スクリプトや参照資料は `.cc-rsg/skill/...` を経由します（例として `python .cc-rsg/skill/scripts/source-map.py ...` や `.cc-rsg/skill/references/outline-tables.md`）。参照先を利用できるよう、Phase 0 の開始時にこのスキルの `scripts/`、`references/`、`templates/`、`agents/` を対象リポジトリの作業ディレクトリにある `.cc-rsg/skill/` へコピーします。
      ```bash
      mkdir -p .cc-rsg/skill
      cp -r <skill_dir>/{scripts,references,templates,agents} .cc-rsg/skill/
      ```
-     `<skill_dir>` is the directory that contains this SKILL.md (the installed skill root). This copy is idempotent — re-running it on resume simply refreshes the staged bundle. Skip nothing: until this step runs, the very first script call of every phase fails with "No such file or directory".
-   - If an existing `.cc-rsg/state.json` is found, branch to resume mode (see "State management and resume" below). Resume mode still re-stages the bundle (the step above) before continuing, in case the skill was reinstalled or upgraded.
+     `<skill_dir>` はこの SKILL.md があるインストール先のルートです。コピーは冪等で、再開時に実行しても配置済みの一式を更新するだけです。この手順を省くと、各フェーズで最初のスクリプト実行が「No such file or directory」で失敗します。
+   - 既存の `.cc-rsg/state.json` がある場合は再開モードに進みます（後述の「状態管理と再開」を参照）。再インストールや更新に備え、再開時にも上のコピーを行ってから続行します。
 
-3. **Output language selection**
+3. **出力言語の選択**
 
-   - **This step alone is presented bilingually** because the user's preferred language has not yet been confirmed. The question body and choice labels appear in both English and Japanese.
-   - Use `AskUserQuestion` with:
-     - Question: `Select the output language for the dialogue and the generated specs / 対話と生成ドキュメントの出力言語を選択してください`
-     - Choices (**fixed order; English is the default**):
+   - 利用者の希望言語を確認する前の**この手順に限り**、質問文と選択肢を英語と日本語で提示します。
+   - `AskUserQuestion` に次の内容を渡します。
+     - 質問文 `Select the output language for the dialogue and the generated specs / 対話と生成ドキュメントの出力言語を選択してください`
+     - 選択肢（**順序は固定。既定は英語**）
        1. `English`
        2. `日本語 (Japanese)`
-     - `allow_multiple = false`, `allow_free_text = false`
-   - Map the selected label to `output_language`: `English` → `"en"`, `日本語 (Japanese)` → `"ja"`. Persistence to `goal.json` happens together with the other answers in Step 5.
-   - **Default policy (English-base)**: when the user submits without changing the highlighted choice, treat the answer as `"en"`. This matches the cc-rsg upstream policy.
-   - **Parent-harness hint precedence**: when the parent harness injects a `userUiLanguage` hint into the initial prompt, use that hint to decide which choice is **pre-highlighted** (`en` highlights `English`; `ja` highlights `日本語 (Japanese)`). The hint never overrides the user's explicit selection. Priority order:
-     1. The user's explicit click in this step (highest)
-     2. `userUiLanguage` hint passed from the parent harness's initial prompt
-     3. Hard default `"en"` (lowest)
-   - **All natural-language output from Step 4 onward** — `AskUserQuestion` bodies and choices, confirmation summaries, chapter titles, generated spec body, `questions.json` body text, etc. — is rendered in the language selected here (see Design Principle #11).
-   - **Resume mode**: when `.cc-rsg/goal.json` already exists, read the persisted `output_language` and skip this step entirely.
+     - `allow_multiple = false`、`allow_free_text = false`
+   - 選択されたラベルを `output_language` に変換します。`English` は `"en"`、`日本語 (Japanese)` は `"ja"` です。他の回答と合わせて `goal.json` に保存します。
+   - **既定の方針（英語）**。利用者が強調表示された選択肢を変更せず送信した場合は、cc-rsg 上流版の方針に従い、回答を `"en"` とします。
+   - **親ハーネスのヒントの優先順位**。初期プロンプトに `userUiLanguage` があれば、**最初に強調表示する選択肢**に反映します（`en` は `English`、`ja` は `日本語 (Japanese)`）。利用者が明示的に選んだ回答を優先します。
+     1. この手順で利用者が明示的に選んだ回答（最優先）
+     2. 親ハーネスの初期プロンプトで渡された `userUiLanguage`
+     3. 固定の既定値 `"en"`（最低優先）
+   - **手順 4 以降の自然言語出力**（`AskUserQuestion` の質問文と選択肢、確認の要約、章タイトル、仕様書本文、`questions.json` の本文など）は、ここで選んだ言語で生成します（設計原則 11 を参照）。
+   - **再開モード**では、既存の `.cc-rsg/goal.json` から `output_language` を読み、この手順を省略します。
 
-4. **Run the 5 goal-definition questions**
-   - Use `AskUserQuestion` to ask the following 5 questions in sequence. **Question bodies, choice labels, and free-form-input placeholders are all rendered in the `output_language` selected in Step 3.** The choice labels below are shown when `output_language == "en"`; the agent dynamically translates them when `output_language == "ja"` (enum values such as `primary_reader: "maintenance_developer"` stay as language-independent English enums in `goal.json`). Each question is choice-based first with a free-form field as a fallback.
-   - **Question-text quality contract (applies to every `AskUserQuestion` call in every phase, especially when translating into `output_language == "ja"`)**:
-     1. **NEVER JSON-escape characters.** Emit raw UTF-8 only. If you find yourself writing `あ` or any other `\uXXXX` form inside the `question` or `choices` strings, that is a defect — decode it before emitting. A user who sees `次の中` on screen will reject the run.
-     2. **Use only standard Japanese kanji.** Stay within JIS Level 1 / 常用漢字 / 人名用漢字. Do NOT mix in Chinese-simplified variants (e.g. `优 (Chinese)` ← write `優 (Japanese)`; `寸叧` is not a valid word — `対応` is). The runtime has no automatic fix for these; they reach the user verbatim.
-     3. **Self-check before emit.** After translating a label to Japanese, mentally re-read it. If any kanji feels unusual for the surrounding context — e.g. `妊` (pregnancy) appearing in `業務妊当性` instead of `妥` (`妥当性` = validity) — regenerate the entire label. Common confusion pairs to double-check: 妥/妊, 暑/署, 復/複, 製/制, 即/則.
-     4. **No invented characters / kanji.** If you are unsure of a kanji, use kana (e.g. write `たいおう` instead of `寸叧`). Hiragana is always safer than a wrong kanji.
-     5. These rules apply to **`AskUserQuestion` bodies and choices**, but they do NOT relax the rule that JSON keys, enum values, file names, and machine-readable markers stay English (see Principle #11).
+4. **ゴールを定義する 5 つの質問**
+   - `AskUserQuestion` で以下の 5 問を順に尋ねます。**質問文、選択肢、自由入力欄のプレースホルダーはすべて、手順 3 で選んだ `output_language` に従います。** 以下は日本語の表示例です。`output_language == "en"` では同じ内容を英語で提示します。`goal.json` の列挙値（`primary_reader: "maintenance_developer"` など）は言語に依存しません。各質問では選択肢を基本とし、必要に応じて自由入力欄を使います。
+   - **質問文の品質要件**。すべてのフェーズの `AskUserQuestion` に適用します。特に `output_language == "ja"` のときに注意します。
+     1. **文字を JSON の Unicode エスケープにしない**。UTF-8 の文字をそのまま使用します。`question` や `choices` 内に `\uXXXX` 形式で書いた文字があれば、送信前に `あ` や `次の中` のような本来の文字に戻します。
+     2. **標準的な日本語の漢字のみを使用する**。JIS 第 1 水準、常用漢字、人名用漢字の範囲に収めます。簡体字の `优` は `優` に、意味をなさない `寸叧` は `対応` に直します。実行環境は自動修正せず、入力した文字をそのまま利用者に表示します。
+     3. **出力前に読み直す**。日本語にしたラベルの漢字が文脈に合うか確認します。「業務妥当性」の `妥` が `妊` に置き換わっているなど、不自然な文字があればラベル全体を書き直します。よく似た字の組（妥／妊、暑／署、復／複、製／制、即／則）を確認します。
+     4. **文字や漢字を作らない**。漢字が分からない場合は仮名を使います。例えば `寸叧` と書くより `たいおう` と書くほうが確実です。
+     5. 以上は **`AskUserQuestion` の質問文と選択肢**に適用します。JSON キー、列挙値、ファイル名、機械可読マーカーは引き続き英語で固定します（設計原則 11 を参照）。
 
-   **Q1. Who is the primary reader of the spec?**
-   - Maintenance developer
-   - Delivery customer
-   - SME (subject-matter expert)
-   - Regulator
-   - Other (free-form)
+   **Q1. 仕様書の主な読者は誰ですか？**
+   - 保守担当の開発者
+   - 納品先の顧客
+   - 対象分野の専門家（SME）
+   - 規制当局
+   - その他（自由入力）
 
-   **Q2. What will the reader do after reading the spec?**
-   - Code change
-   - Approval decision
-   - Audit
-   - Learning
-   - Other (free-form)
+   **Q2. 読者は仕様書を読んだ後に何をしますか？**
+   - コードの変更
+   - 承認の判断
+   - 監査
+   - 学習
+   - その他（自由入力）
 
-   **Q3. What level of granularity is preferred?**
-   - High-level overview
-   - Medium
-   - Detailed
-   - Other (free-form)
+   **Q3. どの程度の詳しさを希望しますか？**
+   - 全体像を把握できる概要
+   - 中程度
+   - 詳細
+   - その他（自由入力）
 
-   **Q4. Which perspectives should be emphasised? (multi-select)**
-   - Functional correctness
-   - Business validity
-   - Security
-   - Operability
-   - Performance
-   - Other (free-form)
+   **Q4. どの観点を重視しますか？（複数選択可）**
+   - 機能の正しさ
+   - 業務上の妥当性
+   - セキュリティ
+   - 運用性
+   - 性能
+   - その他（自由入力）
 
-   **Q5. What about existing documentation?**
-   - No existing docs
-   - Existing docs / want to update
-   - Existing docs / want to coexist
-   - Existing docs / want to retire
-   - Other (free-form)
+   **Q5. 既存の資料はありますか？ どのように扱いますか？**
+   - 既存資料はない
+   - 既存資料を更新したい
+   - 既存資料と併用したい
+   - 既存資料を廃止したい
+   - その他（自由入力）
 
-5. **Extract `user_custom_deliverables` from `free_text_notes`**
-   - **Mandatory.** Before persisting `goal.json`, scan `free_text_notes` for explicit deliverable filenames using the regex `\b[a-z][a-z0-9_-]*\.md\b` (case-insensitive). De-duplicate and exclude any name matching the chapter-naming regex `^(0\d|[1-9]\d)-[a-z0-9-]+\.md$` or the reserved names `00-metadata.md` / `99-unresolved.md` / `traceability.md` (those are handled by the standard chapter pipeline).
-   - The remaining names are **user-promised custom deliverables**. They MUST appear in `final/` at Phase 6 completion; missing any of them is a hard failure (check 12 in `coverage-check.py`).
-   - Example: `free_text_notes = "顧客向けドキュメント。Mermaid図による視覚的説明と、紙芝居的な manual.md を含める。"` → `user_custom_deliverables = ["manual.md"]`.
-   - If the free-form text is empty or contains no `*.md` references, the list is `[]`.
-   - User-custom files are **exempt from comprehensive per-chapter quality gates** (the 200-lines / 10-REFs / Mermaid / Sources Read minimums) because their quality bar is the user's intent recorded in `free_text_notes`, not the source-derived spec-chapter bar. Only existence + non-empty body is enforced.
+5. **`free_text_notes` から `user_custom_deliverables` を抽出する**
+   - **必須**。`goal.json` を保存する前に、`free_text_notes` に明記された成果物名を正規表現 `\b[a-z][a-z0-9_-]*\.md\b`（大文字・小文字を区別しない）で抽出します。重複を除き、章ファイル名の正規表現 `^(0\d|[1-9]\d)-[a-z0-9-]+\.md$` に一致する名前と、予約名 `00-metadata.md`、`99-unresolved.md`、`traceability.md` を取り除きます。これらは通常の章生成処理で扱います。
+   - 残った名前は、**利用者に納品する個別成果物**です。Phase 6 完了時にすべて `final/` に存在する必要があり、欠けていれば検証は失敗します（`coverage-check.py` のチェック 12）。
+   - 例として `free_text_notes = "顧客向けドキュメント。Mermaid図による視覚的説明と、紙芝居的な manual.md を含める。"` は `user_custom_deliverables = ["manual.md"]` になります。
+   - 自由入力が空、または `*.md` の記載がなければ、空の配列 `[]` にします。
+   - 利用者指定のファイルには、**包括モードの章別品質基準**（200 行、10 件の参照、Mermaid、Sources Read の最小件数）は適用しません。`free_text_notes` に記録された利用者の意図を基準とし、自動検証ではファイルの存在と空でない本文を確認します。
 
-6. **Persist to `goal.json`**
-   - Save the language choice from Step 3, the 5 answers from Step 4, and the `user_custom_deliverables` array from Step 5 as a structured `goal.json` under `.cc-rsg/`. Schema:
+6. **`goal.json` に保存する**
+   - 手順 3 で選んだ言語、手順 4 の 5 つの回答、手順 5 の `user_custom_deliverables` 配列を、次の形式で `.cc-rsg/goal.json` に保存します。
 
    ```json
    {
@@ -195,135 +195,135 @@ Right after the skill starts, fix the scope and the goal. Every later decision d
      "user_custom_deliverables": ["manual.md"]
    }
    ```
-   - `output_language` is required and must be `"en"` or `"ja"`. Other enum fields (`primary_reader`, `reader_action`, `granularity`, `perspectives`, `existing_docs`) are language-independent English enums (localized only at display time using `output_language`).
-   - `user_custom_deliverables` is a (possibly empty) array of file names that the user explicitly requested in `free_text_notes`. These bypass the chapter-naming regex; their filenames are preserved verbatim. Phase 2 adds them to `wbs.json` as `kind: "user_custom"` chapters; Phase 6 verifies every one of them exists in `final/`.
+   - `output_language` は `"en"` または `"ja"` のいずれか必須。他の列挙値(`primary_reader`, `reader_action`, `granularity`, `perspectives`, `existing_docs`)は言語非依存の英語enum値で固定する(表示時に `output_language` でローカライズして提示する)。
+   - `user_custom_deliverables` は、利用者が `free_text_notes` に明記したファイル名の配列です。空でも構いません。標準章の命名用正規表現の対象外で、指定されたファイル名をそのまま維持します。Phase 2 で `kind: "user_custom"` の章として `wbs.json` に追加し、Phase 6 で全件が `final/` に揃っていることを確認します。
 
-7. **Phase 0 complete**
-   - Update `state.json` and proceed to Phase 1.
+7. **Phase 0 の完了**
+   - `state.json`を更新し、Phase 1へ進む。
 
-### Phase-specific cautions
-- Minimise the user's burden by leading with choice-based UI; never force the user to type the same thing twice.
-- Treat the free-form field as a "none of the above" safety net; it is unnecessary when the user picked one of the choices.
-- The goal influences every later phase, so do not skip summarising the answers and asking the user to confirm. **The confirmation summary is also rendered in `output_language`.**
-- The output-language selection (Step 3) is **bilingual only for that first dialogue**. From Step 4 on, use the confirmed language exclusively. If the user requests a language switch mid-flight, update `goal.json.output_language` and individually check whether existing `drafts/` and `questions.json` bodies need to be re-rendered.
-
----
-
-## Phase 1: Recon & Template
-
-### Purpose
-Get a rough mental model of the codebase via a shallow reconnaissance, then pick an appropriate spec template. At the end of Phase 1, register the high-level questions into the Question Bank.
-
-### Procedure
-
-1. **Run the shallow reconnaissance**
-   Read the following and summarise them in `recon-report.md`:
-   - File tree structure (limited to depth 3-4, noise excluded)
-   - Package-manager files (`package.json`, `composer.json`, `requirements.txt`, `pom.xml`, `build.gradle`, etc.)
-   - Entry-point candidates (`main` functions, `index` files, routing definitions, etc.)
-   - Existing documentation (`README.md`, `docs/`, `wiki`, etc.)
-   - Build/deploy configuration (`Dockerfile`, `Makefile`, CI configs, etc.)
-   - Language mix and estimated line counts
-
-2. **Present template candidates**
-   - Consult `references/template-catalog.md` and propose candidates suitable for the target codebase.
-   - Use `AskUserQuestion` to present the candidates to the user.
-
-   **Example template choices**:
-   - I have my own template (specify path)
-   - Web application spec (`templates/web-app.md`)
-   - Batch processing system spec (`templates/batch-system.md`)
-   - API service spec (`templates/api-service.md`)
-   - Library/SDK spec (`templates/library-sdk.md`)
-   - Use whichever Claude recommends from reconnaissance
-
-3. **Adjust the chosen template**
-   - If the user accepts Claude's recommendation, display the chapter outline and ask "Are there chapters to add, remove, or rename?".
-   - Reflect any additions/removals.
-
-4. **Register high-level questions**
-   - Add the fundamental questions surfaced during reconnaissance (questions that block big-picture understanding) into `questions.json`.
-   - Examples:
-     - What business problem is this system trying to solve?
-     - How wide is the scope (which module inside the monorepo)?
-     - When existing docs disagree with the code, which is authoritative?
-   - See "Question Bank operation" below for the structure used at registration.
-
-5. **🆕 depth-mode decision (scale-based)**
-   - Record the **total file count** observed during reconnaissance at the top of `recon-report.md`. Persist as `total_files` in `.cc-rsg/state.json`.
-   - **If file count > 200**, ask the user with `AskUserQuestion` to choose a **depth mode**:
-     - `comprehensive`: classic behaviour. All chapters detailed, full MECE, full REFs. **Recommended only when exhaustive coverage is required (audit, regulatory).** Takes hours to days.
-     - `outline` (**recommended default**): each level's entities are **listed exhaustively in tables** + Mermaid diagrams + a "deep-dive candidates" list at the end of each table. Details are produced on-demand in dialogue after Phase 6. **Best for typical use.**
-     - `interactive`: same flow as outline, plus continued deep-dive acceptance after Phase 6 completes. **Use when a team will continue referencing the spec.**
-   - **If file count ≤ 200**, default to `comprehensive` automatically (no question). The user may still override.
-   - Persist the result to `.cc-rsg/goal.json` as `depth_mode: "comprehensive" | "outline" | "interactive"`. Phases 2 / 3 / 4 / 6 branch on this value.
-   - Question wording example:
-     > The target codebase is large (N files / X lines). Choose a depth mode for the spec.
-     > (Overview-only → deep-dive items of interest later, in practice, is recommended.)
-
-6. **Phase 1 complete**
-   - Update `state.json` and proceed to Phase 2.
-
-### Phase-specific cautions
-- Reconnaissance follows the principle "shallow but wide". Detailed logic understanding is deferred to Phase 3.
-- Without noise exclusion (`node_modules`, `vendor`, `.git`, etc.) the output explodes.
-- If the user brings their own template, you may point out "Claude's recommendation differs", but the decision is the user's.
+### このフェーズで気を付けること
+- 利用者の負担を最小化するため、選択型UIを優先し、毎回タイピングを強要しない。
+- 自由入力欄は「上記に当てはまらない場合」の保険として用意し、選択肢を選んだ場合は不要。
+- ゴールは後続全フェーズに影響するため、回答内容を要約して利用者に再確認する一手間を惜しまない。**確認サマリも `output_language` で出力する**。
+- 出力言語選択(手順3)は**最初の対話のみバイリンガル提示**。手順4以降は確定言語のみで進める。ユーザーが途中で言語変更を希望した場合は `goal.json.output_language` を更新し、既存の `drafts/` や `questions.json` 本文の翻訳要否を都度確認する。
 
 ---
 
-## Phase 2: Plan & WBS
+## Phase 1 予備調査とテンプレートの選定
 
-### Purpose
-Finalise the skeleton of the spec, decompose the work to fill each chapter into a WBS of sub-tasks, and extract the inventory into `inventory.json`.
+### 目的
+浅い偵察によりコードベースの全体像を把握し、適切な仕様書テンプレートを選定する。Phase 1末尾で大局的な疑問をQuestion Bankに登録する。
 
-### Procedure
+### 動作手順
 
-1. **Apply the chapter file naming convention and generate the skeleton**
-   - Every chapter file falls into one of three kinds; free naming by Claude is forbidden.
-     - **Standard chapter** (`kind: "standard"`): `{NN}-{slug}.md`
-       - `NN`: zero-padded two-digit chapter number (`00`-`99`)
-       - `slug`: ASCII lowercase + digits + hyphens only (e.g. `01-overview.md`, `04-oauth-oidc.md`)
-       - Strict regex: `^(0\d|[1-9]\d)-[a-z0-9-]+\.md$`
-     - **Reserved chapter** (`kind: "reserved"`): one of `00-metadata.md` / `99-unresolved.md` / `traceability.md`.
-     - **User-custom chapter** (`kind: "user_custom"`): every file name listed in `goal.json.user_custom_deliverables` (e.g. `manual.md`, `quickstart.md`). The relaxed regex `^[a-z][a-z0-9_-]*\.md$` applies; the user-provided file name is preserved verbatim.
-     - **Chapter title in body**: handled independently of the file name. Rendered in `goal.json.output_language` (EN example: `# Chapter 1: Overview` / JA example: `# 第1章: 概要`).
-     - **Chapter numbers are assigned by the main agent in Phase 2** and fixed in `wbs.json.chapters[].file_name`. Sub-agents never decide naming; they save under the file name handed down by the main agent.
-   - **Reserved numbers / file names** (must always be generated):
-     - `00-metadata.md` (metadata chapter)
-     - `99-unresolved.md` (unresolved-items chapter)
-     - `traceability.md` (traceability table, no chapter number)
-   - Regular chapter numbers are assigned sequentially in `01`-`98` while avoiding collisions with reserved numbers.
-   - **When to generate them**: at Phase 2, create empty chapter files under `drafts/` for all chapters — standard, reserved, AND user-custom — so every chapter has a skeleton to fill (the body is filled in Phase 3 / Phase 5 / Phase 6 depending on `kind`).
-   - Place a meta comment (`<!-- meta: ... -->`) at the top of each chapter file describing what that chapter covers.
-   - The skeleton of `00-metadata.md` carries a meta comment indicating "Phase 6 will write goal.json snapshot / generation timestamp / commit hash / template selection result here".
-   - The skeleton of `99-unresolved.md` carries a meta comment indicating "Phase 6 will aggregate `abandoned` entries from `questions.json` here".
-   - The skeleton of `traceability.md` carries a meta comment indicating "Phase 6 will write the chapter/section → source mapping table here".
-   - Every user-custom skeleton carries a meta comment indicating "Phase 3/5 will fill this chapter per the user's intent recorded in `goal.json.free_text_notes`; Phase 6 verifies it exists in `final/` via check 12 (existence + non-empty body)."
+1. **浅い偵察の実施**
+   以下を読み取り、`recon-report.md`としてまとめる。
+   - ファイルツリーの構造(深さ3〜4程度に制限、ノイズ除外)
+   - パッケージマネージャ設定(`package.json`, `composer.json`, `requirements.txt`, `pom.xml`, `build.gradle`等)
+   - エントリーポイント候補(main関数、index、ルーティング定義等)
+   - 既存ドキュメント(`README.md`, `docs/`, `wiki`等)
+   - ビルド・デプロイ設定(`Dockerfile`, `Makefile`, CI設定等)
+   - 言語構成と推定行数
 
-   #### Skeleton content contract (strict)
+2. **テンプレート候補の提示**
+   - `references/template-catalog.md`を参照し、対象コードベースに適合する候補を選定する。
+   - 利用者にAskUserQuestionで提示する。
 
-   The Phase 2 skeleton is **deliberately near-empty**. Every chapter draft file created in Phase 2 must contain **exactly** the following, and **nothing else**:
+   **テンプレート選択肢の例**:
+   - 自分で用意したテンプレートがある(パスを指定)
+   - Webアプリケーション仕様書(`templates/web-app.md`)
+   - バッチ処理システム仕様書(`templates/batch-system.md`)
+   - APIサービス仕様書(`templates/api-service.md`)
+   - ライブラリ/SDK仕様書(`templates/library-sdk.md`)
+   - Claudeが偵察結果から推奨したものを採用
 
-   1. The `<!-- meta: ... -->` comment line described above.
-   2. One blank line.
-   3. The chapter title `#` heading, rendered in `goal.json.output_language`.
-   4. (Optional, for `standard` chapters only) a single placeholder line `## Sources Read\n\n(to be filled in Phase 3)` — the literal `## Sources Read` heading is preserved verbatim in English even when output language is Japanese, because `coverage-check.py` matches on the English string.
+3. **テンプレート確定後の手直し**
+   - 利用者がClaude推奨を採用した場合、章立てを表示し「追加・削除・修正したい章はありますか?」と問う。
+   - 追加・削除があれば反映する。
 
-   Total body length per skeleton MUST be **≤ 5 non-blank lines** outside of code fences. This cap is the structural enforcement of "Phase 2 ≠ Phase 3".
+4. **大局的疑問の登録**
+   - 偵察で生じた根本的な疑問(全体像の把握をブロックする疑問)を`questions.json`に登録する。
+   - 例:
+     - このシステムが解決しようとしている業務問題は何か
+     - 対象範囲はどこまでか(モノリポ内のどのモジュールか)
+     - 既存ドキュメントとコードに乖離がある場合どちらを正とするか
+   - 登録時の構造は「Question Bank の運用」節を参照。
 
-   **Forbidden in Phase 2 skeletons** (writing any of these is a contract violation and rolls back the file):
+5. **🆕 規模に応じた調査の深さの決定**
+   - 偵察時に把握した**ファイル総数**を `recon-report.md` の冒頭に記録する。`.cc-rsg/state.json` に `total_files` として保存。
+   - **200 ファイル超**の場合は、利用者に AskUserQuestion で **depth モード**を選択させる:
+     - `comprehensive`: 現状の動作。全章詳細・MECE 完全・全 REF。**監査・規制対応など完全網羅が必要な場合のみ推奨**（数時間〜数日のコストを要する）
+     - `outline`（**推奨デフォルト**）: 各レベルの entity を**表で全列挙** + Mermaid 図 + 各表末尾に「深掘り候補」リスト。詳細は Phase 6 後の対話で on-demand 生成。**通常用途に最適**
+     - `interactive`: outline モードと同じ流れ + Phase 6 完了後も継続的に深掘り受付。**チームで継続参照する場合**
+   - **200 ファイル以下**の場合は `comprehensive` をデフォルトとして自動選択（質問なし）。ただし利用者が明示的に変更を希望すれば受け付ける。
+   - 選択結果を `.cc-rsg/goal.json` に `depth_mode: "comprehensive" | "outline" | "interactive"` として保存。以降の Phase 2 / 3 / 4 / 6 はこの値で分岐する。
+   - 質問文の例:
+     > 対象コードベースは N ファイル / X 行と大規模です。仕様書の深度モードを選んでください。
+     > （概観のみ → 気になる箇所を後で深掘り、という運用が現実的に推奨です）
 
-   - ❌ Entity / module / route / endpoint tables (those are Phase 3 STEP A-C outputs based on real `glob`/`grep`/`view` reads of the codebase).
-   - ❌ `[REF: path:line]` citations (Phase 3 STEP B).
-   - ❌ Mermaid diagrams (Phase 3 outline-mode OUT-B for `06-diagrams.md`).
-   - ❌ Confidence labels (🟢/🟡/🔴) — these belong to populated tables, not skeletons.
-   - ❌ Prose explaining "what this module / class does" — that's Phase 3's job after `view`-ing the file.
-   - ❌ Cross-references like "see Chapter 5" before Phase 3 has actually decided Chapter 5's content.
-   - ❌ Any sentence written from training-data knowledge of the framework / library / project. Phase 2 has NOT read the code yet; anything written here would be guessed, not grounded.
+6. **Phase 1完了**
+   - `state.json`を更新し、Phase 2へ進む。
 
-   **Why this restriction exists**: previous runs had Phase 2 writing 300+ line "skeletons" filled with entity tables (Confidence 🟡 = "grep hit unread"), generated from the model's prior knowledge of Rails / Django / etc., not from the actual repository. Phase 3 then either rubber-stamps that unverified content into `final/`, or re-does the work redundantly. The fix is to make the skeleton structurally too small to hold body content — if you find yourself wanting to write a table or a [REF:], you are no longer building a skeleton, you are doing Phase 3 work, **STOP**.
+### このフェーズで気を付けること
+- 偵察は「浅く広く」が原則。詳細なロジック理解はPhase 3に委ねる。
+- ノイズ(node_modules, vendor, .git等)を除外しないと出力が爆発する。
+- 利用者がテンプレートを持参した場合は「Claudeが推奨と異なる」ことを指摘してもよいが、決定権は利用者にある。
 
-   **Example of a correct skeleton** (standard chapter; the title heading and placeholder text are rendered in `output_language` — EN shown here, JA variant shown after):
+---
+
+## Phase 2 計画と WBS の作成
+
+### 目的
+仕様書のスケルトンを確定し、各章を埋めるためのサブタスクをWBSとして分割する。同時にインベントリを抽出して`inventory.json`を生成する。
+
+### 動作手順
+
+1. **章ファイル命名規約の適用とスケルトン生成**
+   - 章ファイルは次の 3 種類のいずれかに該当します。Claude による自由な命名は禁止します。
+     - **標準章**（`kind: "standard"`）は `{NN}-{slug}.md` を使います。
+       - `NN`: 2桁ゼロ埋めの章番号(`00`〜`99`)
+       - `slug`: ASCII小文字 + 数字 + ハイフンのみ(例: `01-overview.md`, `04-oauth-oidc.md`)
+       - 厳密な正規表現: `^(0\d|[1-9]\d)-[a-z0-9-]+\.md$`
+     - **予約章**（`kind: "reserved"`）は `00-metadata.md`、`99-unresolved.md`、`traceability.md` のいずれかです。
+     - **利用者指定の章**（`kind: "user_custom"`）は `goal.json.user_custom_deliverables` に列挙されたファイルです（例として `manual.md`、`quickstart.md`）。緩和された正規表現 `^[a-z][a-z0-9_-]*\.md$` を適用し、利用者が指定した名前をそのまま維持します。
+     - **本文章タイトル**: ファイル名と独立に扱う。`goal.json.output_language` に従って出力する(日本語例: `# 第1章: 概要` / 英語例: `# Chapter 1: Overview`)
+     - **章番号は Phase 2 でメインエージェントが採番**し、`wbs.json.chapters[].file_name` に確定させる。サブエージェントは命名判断を行わず、メインから渡されたファイル名で必ず保存する。
+   - **予約番号 / 予約ファイル名**(必ず生成すること):
+     - `00-metadata.md`(メタデータ章)
+     - `99-unresolved.md`(未確定事項章)
+     - `traceability.md`(トレーサビリティ表、番号なし)
+   - 本文章番号は `01`〜`98` の範囲で予約と衝突しないよう連番を振る。
+   - **作成のタイミング**。Phase 2 で、標準章、予約章、利用者指定の章のすべてについて `drafts/` に骨組みを用意します。本文は `kind` に応じて Phase 3、Phase 5、Phase 6 で記入します。
+   - 各章ファイル冒頭に「この章で扱う内容」のメタコメント(`<!-- meta: ... -->`)を置く。
+   - `00-metadata.md` のスケルトンには「この章は Phase 6 で goal.json / 生成日時 / コミットハッシュ / テンプレート選定結果を記載する」旨をメタコメントで残す。
+   - `99-unresolved.md` のスケルトンには「この章は Phase 6 で `questions.json` の `abandoned` エントリを集約する」旨をメタコメントで残す。
+   - `traceability.md` のスケルトンには「この章は Phase 6 で章/節とソースコード参照の対応表を出力する」旨をメタコメントで残す。
+   - 利用者指定の章には、`goal.json.free_text_notes` の意図に沿って Phase 3／5 で本文を書き、Phase 6 のチェック 12 で `final/` に本文のあるファイルが存在することを検証する旨をメタコメントに記載します。
+
+   #### 骨組みの内容に関する厳格な要件
+
+   Phase 2 の骨組みは**最小限の内容にとどめます**。このフェーズで作成する章の下書きに、次の要素のみを記載します。
+
+   1. 上で定義した `<!-- meta: ... -->` のコメント行。
+   2. 空行 1 行。
+   3. `goal.json.output_language` で書いた章タイトルの `#` 見出し。
+   4. 標準章のみ、任意で `## Sources Read\n\n(to be filled in Phase 3)` を記入欄として付けます。`coverage-check.py` は英語の文字列を照合するので、日本語出力でも `## Sources Read` は固定です。
+
+   骨組みの長さはコードフェンス外の**空行を除いて最大 5 行**です。この上限で Phase 2 と Phase 3 の作業を区別します。
+
+   **Phase 2 の骨組みに書いてはいけない内容**。該当する内容を書いた場合はファイルを差し戻します。
+
+   - ❌ エンティティ、モジュール、ルート、エンドポイントの表。Phase 3 の STEP A～C で、`glob`、`grep`、`view` を使って実際のコードベースを調べた結果から作ります。
+   - ❌ `[REF: path:line]` 形式の参照。Phase 3 の STEP B で追加します。
+   - ❌ Mermaid 図。アウトラインモードでは Phase 3 の OUT-B で `06-diagrams.md` に作成します。
+   - ❌ 信頼度ラベル（🟢／🟡／🔴）。実データを載せた表に付けます。
+   - ❌ モジュールやクラスの動作説明。Phase 3 でファイルを `view` してから書きます。
+   - ❌ Phase 3 で章の内容を確定する前に記載した「第 5 章参照」などの相互参照。
+   - ❌ フレームワーク、ライブラリ、プロジェクトについて学習データの知識だけで書いた文章。この時点では実コードを読んでいないため、裏付けを取れません。
+
+   以前は、Phase 2 で実際のリポジトリを読む前に、モデルが Rails や Django などの知識でエンティティ表を埋め、300 行を超える骨組みを作っていました。🟡 は grep で見つけたものの未読であることを示します。Phase 3 では、その未検証の内容が `final/` に流れ込むか、同じ作業をやり直すことになりました。骨組みの長さを制限すれば、本文を入れられなくなります。表や `[REF:]` を書き始めた時点で Phase 3 の作業なので、そこで止めます。
+
+   **標準章の正しい骨組みの例**。見出しと記入欄の文言は `output_language` に従います。英語版、日本語版の順に示します。
 
    ```markdown
    <!-- meta: Entities table - exhaustive listing of models/structs/types/classes/interfaces -->
@@ -335,7 +335,7 @@ Finalise the skeleton of the spec, decompose the work to fill each chapter into 
    (to be filled in Phase 3)
    ```
 
-   JA equivalent (when `output_language == "ja"`):
+   `output_language == "ja"` の場合の対応例
 
    ```markdown
    <!-- meta: Entities table - exhaustive listing of models/structs/types/classes/interfaces -->
@@ -347,40 +347,40 @@ Finalise the skeleton of the spec, decompose the work to fill each chapter into 
    (Phase 3 で記入予定)
    ```
 
-   Note that the meta comment and the `## Sources Read` heading stay English in BOTH variants (they are structural markers `coverage-check.py` and the chapter pipeline match on). Only the chapter title (`# Chapter 2: Entities` / `# 第2章: エンティティ`) and the placeholder phrase switch by `output_language`.
+   メタコメントと `## Sources Read` はどちらの例でも英語です。`coverage-check.py` や章生成処理が照合する構造マーカーだからです。`output_language` に応じて変えるのは章タイトル（`# Chapter 2: Entities` または `# 第2章: エンティティ`）と記入欄の文言です。
 
-   That is the entire file. No table. No entity names. No `belongs_to` notes. No diagrams. Phase 3 fills the rest after reading the real source.
+   骨組みはここまでです。表、エンティティ名、`belongs_to` の注記、図は、実ソースを読んだ後に Phase 3 で補います。
 
-   **Example of a violating skeleton** (do NOT do this in Phase 2 — EN shown for illustration):
+   **規約に違反する骨組みの例**。Phase 2 では作成しません。
 
    ```markdown
    <!-- meta: Entities table - ... -->
 
-   # Chapter 2: Entities
+   # 第2章: エンティティ
 
-   ## 2.1 Core entities
+   ## 2.1 主要なエンティティ
 
-   | Entity | File | Description | Status |
+   | エンティティ | ファイル | 説明 | 状態 |
    |---|---|---|---|
-   | `Issue` | `app/models/issue.rb` | A tracked unit of work | 🟡 |
-   | `Project` | `app/models/project.rb` | Container for issues | 🟡 |
+   | `Issue` | `app/models/issue.rb` | 追跡対象となる作業単位 | 🟡 |
+   | `Project` | `app/models/project.rb` | 課題をまとめる単位 | 🟡 |
    ...
    ```
 
-   Even though the table looks plausible, it was written without reading `issue.rb` — the 🟡 label means "grep hit only, body unread", which Phase 2 has no business claiming. Save this for Phase 3 where the table cells get grounded in actual `view` output.
+   もっともらしい表でも、この例では `issue.rb` を読んでいません。🟡 は grep による検出のみで、本文を読んでいないことを表します。Phase 2 でこうした判断を示さず、Phase 3 で実際の `view` 結果に基づいて表を埋めます。
 
-2. **Create the WBS**
-   - Define sub-tasks that fill each chapter. The model is "1 sub-task = 1 sub-agent".
-   - Sub-task granularity: split each sub-task to "a size that preserves accuracy". Too big → coarse output; too small → overhead.
-   - **Include every user-custom deliverable** from `goal.json.user_custom_deliverables` as a `chapters[]` entry with `kind: "user_custom"`. These chapters share the existence/non-empty gate (check 12) but are exempt from comprehensive per-chapter gates (200 lines / 10 REFs / Mermaid / Sources Read); their quality bar is defined by the user's intent (`source_intent`) confirmed via Phase 5 dialogue.
-   - Save the WBS to `wbs.json`. Schema:
+2. **WBSの作成**
+   - 各章を埋めるためのサブタスクを定義する。1サブタスク=1サブエージェントの想定。
+   - サブタスクの粒度: 1サブタスクが扱う範囲は「精度を確保できる粒度」に分割する。大きすぎると粗くなり、小さすぎるとオーバーヘッドが増える。
+   - **利用者指定の成果物をすべて** `goal.json.user_custom_deliverables` から取り出し、`chapters[]` に `kind: "user_custom"` として追加します。ファイルの存在と本文の有無はチェック 12 で確認します。包括モードの章別基準（200 行、10 件の参照、Mermaid、Sources Read）は免除し、Phase 5 の対話で確認した利用者の意図（`source_intent`）を品質基準とします。
+   - WBSは`wbs.json`に保存。スキーマは以下。
 
    ```json
    {
      "chapters": [
        {
          "chapter_id": "ch-01-overview",
-         "chapter_title": "Chapter 1: Overview",
+         "chapter_title": "第1章: 概要",
          "file_name": "01-overview.md",
          "kind": "standard",
          "assigned_inventory_ids": ["INV-001", "INV-002"],
@@ -388,7 +388,7 @@ Finalise the skeleton of the spec, decompose the work to fill each chapter into 
        },
        {
          "chapter_id": "ch-manual",
-         "chapter_title": "Customer Manual",
+         "chapter_title": "顧客向けマニュアル",
          "file_name": "manual.md",
          "kind": "user_custom",
          "source_intent": "顧客向けドキュメント。Mermaid図による視覚的説明と、紙芝居的なmanual.mdを含める。",
@@ -398,40 +398,40 @@ Finalise the skeleton of the spec, decompose the work to fill each chapter into 
      ]
    }
    ```
-   <!-- chapter_title example: EN "Chapter 1: Overview" / JA "第1章: 概要" — chosen by output_language -->
+   <!-- chapter_title は output_language に従う。英語の例は "Chapter 1: Overview"、日本語の例は "第1章: 概要" -->
 
-   - `file_name` is required; for `kind: "standard"` it must match `^(0\d|[1-9]\d)-[a-z0-9-]+\.md$`; for `kind: "reserved"` it must be one of the three reserved names; for `kind: "user_custom"` it must match `^[a-z][a-z0-9_-]*\.md$` AND appear in `goal.json.user_custom_deliverables`.
-   - The three files `00-metadata.md` / `99-unresolved.md` / `traceability.md` appear with `kind: "reserved"` and an empty `assigned_inventory_ids` array; Phase 6 fills their bodies.
-   - `source_intent` (user-custom only) verbatim-quotes the snippet of `free_text_notes` that established the deliverable, so Phase 3/5 has the user's words at hand.
+   - `file_name` は必須です。`kind: "standard"` では `^(0\d|[1-9]\d)-[a-z0-9-]+\.md$` に一致し、`kind: "reserved"` では 3 つの予約名のいずれかに該当する必要があります。`kind: "user_custom"` では `^[a-z][a-z0-9_-]*\.md$` に一致し、`goal.json.user_custom_deliverables` に含まれる必要があります。
+   - `00-metadata.md`、`99-unresolved.md`、`traceability.md` は `kind: "reserved"` とし、`assigned_inventory_ids` は空の配列にします。本文は Phase 6 で記入します。
+   - 利用者指定の章に限り、`source_intent` に成果物の根拠となった `free_text_notes` の該当部分をそのまま引用します。Phase 3／5 で利用者の元の言葉を参照できます。
 
-3. **Inventory extraction (v2: source-map.py based)**
+3. **インベントリ抽出（source-map.py 起点）**
 
-   **STEP A (required)**: Run `scripts/source-map.py` to extract source units automatically:
+   **STEP A（必須）**: `scripts/source-map.py` を実行してソースユニットを自動抽出する:
    ```bash
    python .cc-rsg/skill/scripts/source-map.py \
      --target <target root> \
      --output .cc-rsg/source-map.json
    ```
-   This enumerates language-specific classes, modules, routes, migrations, views, etc. as `SRC-NNNN`.
+   これで言語別にクラス・モジュール・ルート・migration・view 等が `SRC-NNNN` として列挙される。
 
-   **STEP B (required)**: Derive the minimum INV count from `source-map.json`'s `stats.files_scanned`:
+   **STEP B（必須）**: `source-map.json` の `stats.files_scanned` から最低 INV 件数を算出:
    ```
-   inventory.json minimum count = max(50, files_scanned // 20)
+   inventory.json 最低件数 = max(50, files_scanned // 20)
    ```
-   Falling below this fails `coverage-check.py`.
+   この件数を下回ると `coverage-check.py` で fail する。
 
-   **STEP C**: Consulting `references/inventory-units.md`, group `source-map.json` units into conceptual units per language catalogue:
-   - Examples (per language):
-     - PHP: classes, traits, functions, route definitions
-     - COBOL: PROGRAM-ID, SECTION, PARAGRAPH
-     - Python: modules, classes, functions, endpoints
-     - Java: classes, methods, endpoints, entities
-     - JavaScript/TypeScript: exported functions, components, routes
-     - **Ruby on Rails**: always cover the 14-item "Ruby on Rails catalogue" in `inventory-units.md` (Controller/Model/Concern/Service/Job/Mailer/Helper/Lib/Migration/Route group/View group/JS module/Config/Mailer template).
+   **STEP C**: `references/inventory-units.md` を参照し、対象言語のカタログに沿って `source-map.json` のユニットを概念単位にグループ化:
+   - 例(言語別):
+     - PHP: クラス、トレイト、関数、ルート定義
+     - COBOL: PROGRAM-ID、SECTION、PARAGRAPH
+     - Python: モジュール、クラス、関数、エンドポイント
+     - Java: クラス、メソッド、エンドポイント、エンティティ
+     - JavaScript/TypeScript: エクスポート関数、コンポーネント、ルート
+     - **Ruby on Rails**: 必ず `inventory-units.md` の「Ruby on Rails 用カタログ」14項目（Controller/Model/Concern/Service/Job/Mailer/Helper/Lib/Migration/Route group/View group/JS module/Config/Mailer template）に沿って網羅する
 
-   **STEP D**: macro/group/module style types are forbidden. Always 1 class / 1 module / 1 action per row.
+   **STEP D**: macro/group/module 系の type は禁止。1 class / 1 module / 1 action 単位で記述。
 
-   Save the result to `inventory.json`. Schema:
+   抽出結果は `inventory.json` に保存。スキーマは以下。
 
    ```json
    {
@@ -449,89 +449,89 @@ Finalise the skeleton of the spec, decompose the work to fill each chapter into 
    }
    ```
 
-   `related_source_ids` links to `source-map.json` units; this enables the MECE check in Phase 4.
+   `related_source_ids` で source-map.json のユニットと紐付けることで Phase 4 で MECE 検査が可能になる。
 
-4. **Map WBS chapters to inventory items**
-   - For each inventory item, decide which chapter covers it in the WBS.
+4. **WBSと章の対応付け**
+   - インベントリの各項目を、どの章で扱うかをWBS上で対応付ける。
 
-5. **🆕 Adjust the chapter structure based on depth mode (the mode confirmed in Phase 1.5)**
+5. **🆕 調査の深さ（Phase 1.5 で確定）に応じた章構成の調整**
 
-   Branch the WBS chapter structure on `.cc-rsg/goal.json`'s `depth_mode`:
+   `.cc-rsg/goal.json` の `depth_mode` 値で WBS の章構成を分岐する:
 
-   **(a) `comprehensive` (classic / audit use)**
-   - Distribute `assigned_inventory_ids` across the 13-chapter template outline.
-   - Phase 3 generates ≥ 200 lines / ≥ 10 REFs per chapter.
-   - **For large repos this takes hours to days. Assumes an audit reader.**
+   **(a) `comprehensive`（従来動作・監査用途）**
+   - 13章ベースのテンプレート章立てに `assigned_inventory_ids` を分散させる
+   - 各章 200 行 / REF 10 件以上を Phase 3 で生成
+   - **大規模リポでは数時間〜数日を要する。読者は監査担当が前提**
 
-   **(b) `outline` or `interactive` (recommended default)**
-   - **Chapters are restructured to "table-first"**. Use `references/outline-tables.md` to decide per language.
-   - **Required chapters (Layer 1: MECE-guaranteed)**:
-     - `01-modules-overview.md` — Modules table (exhaustive responsibility partitioning)
-     - `02-entities.md` — Entities table (exhaustive listing of models / structs / types / classes / interfaces)
-     - `03-actions.md` — Actions table (exhaustive listing of controllers / handlers / endpoints)
-     - `04-data.md` — Data table (DB schema / migrations)
-     - `05-dependencies.md` — Dependencies table (gem / pip / npm, etc.)
-   - **Required chapters (Layer 2: relationship visualisation)**:
-     - `06-diagrams.md` — Mermaid (ER diagram, module dependency, representative sequences, state transitions)
-   - **Optional chapters (as needed)**:
-     - `07-flows.md` — Per-use-case sequences (multiple)
-     - `08-cross-cutting.md` — Cross-cutting concerns: auth / logging / transactions, etc.
-   - **Reserved chapters stay** as `00-metadata.md` / `99-unresolved.md` / `traceability.md`.
-   - **Do NOT enforce the 200-line body / 10-REF requirements**. Instead, `coverage-check.py` checks that **each table enumerates every entity**.
-   - Record `depth_mode` on each chapter in `wbs.json` so Phase 3 / 4 can branch on it.
+   **(b) `outline` または `interactive`（推奨の既定値）**
+   - **章は「表中心」に再構成**する。`references/outline-tables.md` のカタログを参照して言語別に決める
+   - **必須章（Layer 1: MECE 保証）**:
+     - `01-modules-overview.md` — Modules 表（責務区分の全列挙）
+     - `02-entities.md` — Entities 表（model / struct / type / class / interface の全列挙）
+     - `03-actions.md` — Actions 表（controller / handler / endpoint の全列挙）
+     - `04-data.md` — Data 表（DB schema / migrations）
+     - `05-dependencies.md` — Dependencies 表（gem / pip / npm 等）
+   - **必須章（Layer 2: 関係性可視化）**:
+     - `06-diagrams.md` — Mermaid（ER 図、モジュール依存、代表シーケンス、状態遷移）
+   - **任意章（必要に応じて）**:
+     - `07-flows.md` — ユースケース別シーケンス（複数）
+     - `08-cross-cutting.md` — 認証 / ロギング / トランザクション等の横断関心事
+   - **予約章**は変わらず `00-metadata.md` / `99-unresolved.md` / `traceability.md`
+   - **本文 200 行 / REF 10 件は強制しない**。代わりに各表が**全 entity を列挙**していることを `coverage-check.py` で検査する
+   - `wbs.json` の各 chapter にも `depth_mode` を記録し、Phase 3 / 4 で参照可能にする
 
-6. **User review**
-   - Display the WBS and the skeleton and ask the user "Is it OK to start Phase 3 with this decomposition?".
-   - In outline / interactive mode, also call out that the chapters are "overview-table-first" and obtain consent.
+6. **利用者レビュー**
+   - WBSとスケルトンを表示し、利用者に「この分割でPhase 3を開始してよいか」を確認する。
+   - outline / interactive モードでは「概観テーブル中心の章立て」になっていることも明示し、納得を得る。
 
-7. **Phase 2 complete**
-   - Update `state.json` and proceed to Phase 3.
+7. **Phase 2完了**
+   - `state.json`を更新し、Phase 3へ進む。
 
-### Phase-specific cautions
-- Inventory extraction scripts are generated by Claude on the fly. Pre-built generic scripts cannot keep up with language-specific details.
-- WBS granularity directly drives sub-agent precision. When in doubt, split finer.
-- Skipping the user review causes large rework in Phase 3.
-- **Strictly observe the chapter file naming convention**. Free-form names like `chapter2_architecture.md` or `第3章_認証.md` are NOT allowed. Violations are flagged by `scripts/coverage-check.py`.
-- **Skeleton size cap (mandatory)**: every file under `drafts/` produced in Phase 2 has **≤ 5 non-blank lines** of body outside code fences. Verify this immediately after writing each skeleton (`wc -l drafts/*.md` for a sanity check); a skeleton that is already long has body content that belongs in Phase 3 — delete the body and keep only meta comment + title + (optional) Sources Read placeholder.
-- **Phase 2 does NOT read code**: the only allowed source reads in Phase 2 are (a) for inventory extraction via `source-map.py`, (b) for deciding the depth_mode chapter structure. Reading individual class / model / controller files to write their description is **Phase 3's job**, not Phase 2's. If you catch yourself opening `app/models/issue.rb` to write what `Issue` does, you've crossed into Phase 3 — stop and finish Phase 2 first.
+### このフェーズで気を付けること
+- インベントリ抽出スクリプトはClaudeがその場で生成する。事前定義された汎用スクリプトでは言語固有の細部に対応できない。
+- WBSの粒度設計はサブエージェント精度に直結する。迷ったら細かく分ける。
+- 利用者レビューを省略するとPhase 3で大量の手戻りが発生する。
+- **章ファイル命名規約は厳密に守ること**。`chapter2_architecture.md` や `第3章_認証.md` のような自由命名は不可。逸脱は `scripts/coverage-check.py` の検証で警告される。
+- **骨組みの長さの上限（必須）**。Phase 2 で `drafts/` に作る各ファイルは、コードフェンス外で空行を除いて **5 行以下**にします。作成直後に確認します（`wc -l drafts/*.md` で概数を確認できます）。長い骨組みに含まれる本文は Phase 3 の作業なので取り除き、メタコメント、タイトル、任意の Sources Read 記入欄のみを残します。
+- **Phase 2 のソース読み取りは、`source-map.py` でのインベントリ抽出と `depth_mode` に応じた章構成の決定に限ります**。個々のクラス、モデル、コントローラーを開いて説明を書くのは Phase 3 の作業です。`Issue` の説明を書くために `app/models/issue.rb` を開こうとしたら、まず Phase 2 を終えます。
 
 ---
 
-## Phase 3: Investigate (read code, then write chapters)
+## Phase 3 コードの調査と章の執筆
 
-### Purpose
-Based on the WBS, **read the real source code first, then write each chapter**.
+### 目的
+WBS に基づき、章ごとに **実コードを読んでから本文を書く**。
 
-### 🆕 depth-mode branching (important)
+### 🆕 調査の深さによる分岐（重要）
 
-`.cc-rsg/goal.json`'s `depth_mode` **changes Phase 3's overall behaviour**:
+`.cc-rsg/goal.json` の `depth_mode` で **Phase 3 全体の動作モードが変わる**:
 
-| depth_mode | Main behaviour | Chapter body shape |
+| depth_mode | 主な動作 | 章本文の形 |
 |---|---|---|
-| `comprehensive` | Apply STEP A-F below to every chapter | Long form: ≥ 200 lines + ≥ 10 REFs + ≥ 1 Mermaid + ≥ 5 Sources Read |
-| **`outline` / `interactive`** | **STEP A-F are replaced for Layer 1 / 2 chapters** (see "outline-mode chapter writing" below) | Table-first + relationship diagrams + deep-dive candidate list |
+| `comprehensive` | 以下の STEP A〜F を全章に適用 | 200 行 + REF 10 件 + Mermaid 1 個 + 5 Sources Read 以上の長文章 |
+| **`outline` / `interactive`** | **STEP A〜F を Layer 1 / 2 章に置き換え**（次の「outline モードの章執筆」節を参照）| 表中心・関係性図 + 深掘り候補リスト |
 
-In `outline` / `interactive` mode the following `comprehensive`-only STEPs do NOT apply:
-- "200 lines or more" body length enforcement
-- "10 REFs or more" citation enforcement
-- "5 Sources Read or more" required count
+`outline` / `interactive` モードでは以下の `comprehensive` 用 STEP は適用されない:
+- 「200 行以上」の本文行数強制
+- 「REF 10 件以上」の引用件数強制
+- 「Sources Read 5 件以上」の必須数
 
-Instead, use the **outline-mode writing rules** (below).
+代わりに **outline モードの執筆ルール**（後述）に従う。
 
 ---
 
-### Mandatory principles (strict) — for `comprehensive` mode
+### 必須原則（厳守）— `comprehensive` モード時
 
-To make "writing a chapter without opening the code" structurally impossible, perform each chapter in this order:
+「コードを開かずに章を書く」を構造的に不可能にするため、各章を以下の順で進める:
 
-#### STEP A: Sources Read (mandatory; skipping causes Phase 4 failure)
+#### STEP A 読み取ったソースの記録（必須。省略すると Phase 4 で不合格）
 
-For every INV in that chapter's `wbs.json.chapters[*].assigned_inventory_ids`, **use the Read tool on the corresponding real source files**.
+章の `wbs.json.chapters[*].assigned_inventory_ids` に含まれるすべての INV について、**Read ツールで対応する実ソースファイルを読みます**。
 
-List the viewed file paths and line ranges at the **top of the chapter under a `## Sources Read` section**:
+読み取ったファイルのパスと行範囲を、**章冒頭の `## Sources Read` 節**に列挙します。
 
 ```markdown
-# Chapter 5: Data Model
+# 第5章: データモデル
 
 ## Sources Read
 - `app/models/issue.rb` (lines 1-440)
@@ -540,28 +540,28 @@ List the viewed file paths and line ranges at the **top of the chapter under a `
 - `db/migrate/0042_create_orders.rb` (lines 1-50)
 - `app/models/concerns/soft_delete.rb` (lines 1-95)
 
-## 5.1 Overview
+## 5.1 概要
 ...
 ```
 
-**Minimum 5 files** under Sources Read. `coverage-check.py` enforces this count. Writing `[REF:]` citations for files that are not listed is forbidden.
+Sources Read には**最低 5 ファイル**を載せます。`coverage-check.py` が件数を検証します。ここにないファイルを `[REF:]` で引用してはいけません。
 
-> Examples shown use Rails conventions. For catalogues covering PHP /
-> Python (FastAPI / Django) / Java (Spring) / JavaScript & TypeScript
-> (Express / Fastify / Hono) / Ruby on Rails, see
-> `references/inventory-units.md`.
+> ここでは Rails の規約に沿った例を示します。PHP、Python
+>（FastAPI／Django）、Java（Spring）、JavaScript／TypeScript
+>（Express／Fastify／Hono）、Ruby on Rails の一覧は
+> `references/inventory-units.md` を参照してください。
 
 
-#### STEP B: Citation extraction (mandatory)
+#### STEP B: 引用抽出（必須）
 
-Extract at least **10 concrete citations** from the viewed code, all in **exactly one format**:
+読んだコードから**具体的な参照を最低 10 件**抽出し、すべて次の形式に統一します。
 
 ```
 [REF: <workspace-relative path>:<start>]
 [REF: <workspace-relative path>:<start>-<end>]
 ```
 
-Examples:
+記述例
 
 ```
 [REF: app/models/issue.rb:42-56]
@@ -569,546 +569,546 @@ Examples:
 [REF: config/routes.rb:7]
 ```
 
-**Strict format requirements** (the UI's REF chip click-to-source feature parses these — variant formats render as plain non-clickable text, breaking reviewer flow):
+**厳格な書式要件**。表示画面はこの形式を解析して参照先のソースへリンクします。他の形式はクリックできない通常のテキストとして扱われ、レビュー時に参照元を開けません。
 
-- Use **`[REF: path:line]` or `[REF: path:start-end]` only**. The square brackets, the `REF:` prefix, and the colon between path and line numbers are all mandatory.
-- The path is workspace-relative (`app/...` for an env with `archiveRoot = "myapp-main"`). Absolute paths are forbidden.
-- Line numbers are integers. Use a single line (`:42`) when a single line is being cited; use a range (`:42-56`) when an extent matters. Do NOT use `L42`, `line 42`, ` lines 42-56`, parentheses, or any other decoration.
-- Forbidden alternative forms include but are not limited to:
-  - ❌ `Gemfile (lines 1-138)` — parenthesised line annotation
-  - ❌ `<!-- Gemfile lines 1-138 -->` — HTML comment marker
-  - ❌ `// app.js lines 1-5` — JS-style comment marker
-  - ❌ `[REF: Gemfile L1-L138]` — leading `L`
-  - ❌ `[REF: Gemfile, lines 1-138]` — comma + word "lines"
-  - ❌ `[REF: Gemfile]` — no line numbers at all
+- **`[REF: path:line]` または `[REF: path:start-end]`** のみを使用します。角括弧、`REF:` 接頭辞、パスと行番号の間のコロンは必須です。
+- パスはワークスペース相対とします（`archiveRoot = "myapp-main"` の環境なら `app/...`）。絶対パスは禁止です。
+- 行番号は整数で指定します。単一行は `:42`、範囲は `:42-56` とします。`L42`、`line 42`、` lines 42-56`、括弧などの付加表記は禁止です。
+- 使用できない形式の例
+  - ❌ `Gemfile (lines 1-138)` は、行番号を丸括弧で記載しています。
+  - ❌ `<!-- Gemfile lines 1-138 -->` は HTML コメントです。
+  - ❌ `// app.js lines 1-5` は JavaScript 形式のコメントです。
+  - ❌ `[REF: Gemfile L1-L138]` は行番号に `L` が付いています。
+  - ❌ `[REF: Gemfile, lines 1-138]` はカンマと `lines` が入っています。
+  - ❌ `[REF: Gemfile]` には行番号がありません。
 
-Line ranges are precise (coarse ranges like `:1-500` are not acceptable). Cover class definitions, key methods, configuration values, callbacks, validations, exception handling, etc.
+行範囲は正確に指定します。`:1-500` のように粗い範囲は認めません。クラス定義、主要メソッド、設定値、コールバック、バリデーション、例外処理などを網羅します。
 
-#### STEP C: Write the chapter body (required quality bar)
+#### STEP C: 章本文の執筆（必須要件）
 
-Incorporate the citations into the body. **Per-chapter mandatory requirements**:
+引用を本文に組み込んで章を執筆。**全章共通の必須要件**:
 
-| Item | Minimum | Verification script |
+| 項目 | 最低基準 | 検査スクリプト |
 |------|---------|-------------|
-| Body lines | ≥ 200 | coverage-check.py |
-| `[REF:]` count | ≥ 10 | coverage-check.py |
-| fenced code block | ≥ 3 | coverage-check.py |
-| Mermaid diagrams | ≥ 1 | coverage-check.py |
-| Sources Read items | ≥ 5 | coverage-check.py |
+| 本文行数 | 200 行以上 | coverage-check.py |
+| `[REF:]` 数 | 10 件以上 | coverage-check.py |
+| fenced code block | 3 個以上 | coverage-check.py |
+| Mermaid 図 | 1 個以上 | coverage-check.py |
+| Sources Read 項目 | 5 件以上 | coverage-check.py |
 
-Chapters that fail these are rejected in Phase 4 and loop back to Phase 3 for correction.
+これを満たさない章は Phase 4 で reject され、Phase 3 に戻ってループバック修正が必要。
 
-Around each `[REF: ...]`, add prose explaining "what is happening". Writing only what Rails/Laravel-style frameworks "typically do" is forbidden — write what the **actual code** does after reading it.
+各 `[REF: ...]` の前後に、どのような処理をしているかの説明を入れます。Rails や Laravel などの一般的な動作だけで章を埋めず、**実際に読んだコードの動作**を記述します。
 
-#### STEP D: Uncertainty markers
+#### STEP D: 不確実性マーカー
 
-Surface uncertainty in each statement:
+各記述の不確実性を明示する:
 - `[CONFIDENCE: HIGH | MED | LOW]`
-- `[ASK SME]` (needs confirmation from a subject-matter expert)
-- `[ASSUMED: ...]` (basis for the inference)
+- `[ASK SME]`（業務有識者への確認が必要）
+- `[ASSUMED: ...]`（推測の根拠）
 
-#### STEP E: Add detail questions to the Question Bank
+#### STEP E: 詳細疑問の Question Bank 追加
 
-Questions that surface while writing a chapter are added to `questions.json` (at least 1 per chapter). The final `questions.json` must contain **≥ 10 items** (`coverage-check.py` enforces this).
+章の執筆中に生じた質問を `questions.json` に追加します（1 章あたり最低 1 件）。最終的な `questions.json` には**最低 10 件**が必要です。`coverage-check.py` が件数を検証します。
 
-Examples:
-- Is this method retrying three times because of a technical constraint or a business requirement?
-- What is the rationale for this configuration value?
-- Is this commented-out code a transient remnant or part of the spec?
+例:
+- このメソッドが3回リトライする理由は技術的制約か業務要件か
+- この設定値の根拠は何か
+- このコメントアウトされたコードは過渡期の名残か仕様か
 
-#### STEP F: Handle critical questions
+#### STEP F: critical な疑問への対応
 
-If a critical question is hit, leave the corresponding section as `[BLOCKED: see Q-042]` (empty). Loop back from Phase 5 (after dialogue) to Phase 3 to fill it in.
+`critical` な質問にぶつかった場合は、当該節を `[BLOCKED: see Q-042]` のみで残します。Phase 5 での対話後に Phase 3 に戻って節を埋めます。
 
-#### STEP G: Per-chapter sub-agent delegation (use when the `task` tool is available; recommended)
+#### STEP G 章ごとのサブエージェントへの委任（task ツールが利用できる場合に推奨）
 
-In environments where the `task` tool is available, **delegate each chapter to an isolated `chapter-investigator` sub-agent**. Writing every chapter directly in the main agent degrades context; investigating each chapter in its own context yields higher quality.
+`task` ツールを利用できる環境では、**各章を個別の `chapter-investigator` サブエージェントに委任します**。章の調査ごとに独立したコンテキストを使うことで、メインエージェントのコンテキストを圧迫せず、調査品質を高められます。
 
-**Sub-agent invocation template:**
+**サブエージェント呼び出しテンプレ:**
 
 ```
 task(
-  description="ch05 data-model investigation",
+  description="ch05 データモデルの調査",
   prompt=\"\"\"
-You are the chapter-investigator handling Chapter 5: Data Model.
+あなたは第5章「データモデル」を担当する chapter-investigator です。
 
-Target inventory_ids:
+対象 inventory_ids:
 - INV-012 (Project)
 - INV-013 (Issue)
 - INV-014 (User)
 - INV-015 (Role)
 
-Corresponding real sources (Read these with the Read tool):
+対応する実ソース（Read ツールで読み取るファイル）
 - app/models/project.rb
 - app/models/issue.rb
 - app/models/user.rb
 - app/models/role.rb
-- db/schema.rb (relevant portions)
+- db/schema.rb（関連箇所）
 
-Draft output path: .cc-rsg/drafts/05-data-model.md
+ドラフト出力先: .cc-rsg/drafts/05-data-model.md
 
-Quality bar:
-- Body ≥ 200 lines
-- [REF: path:start-end] ≥ 10
-- fenced code blocks ≥ 3
-- Mermaid diagrams ≥ 1 (ER diagram)
-- ≥ 5 files under ## Sources Read
+目標品質:
+- 本文 200 行以上
+- [REF: path:start-end] が 10 件以上
+- フェンス付きコードブロックが 3 個以上
+- Mermaid 図 1 個以上（ER 図）
+- ## Sources Read セクションに 5 ファイル以上
 
-When done, return the chapter's key points + a list of detail questions raised.
-The detail questions are material for the main agent to append into questions.json.
+完了時は、章で分かった要点と詳細な質問の一覧を返してください。
+メインエージェントは返された質問を questions.json に追加します。
 
-NOTE: If goal.output_language == "ja", render the chapter body, headings,
-prose, and detail-question text in Japanese. Keep code blocks, file paths,
-JSON keys, [REF: ...] markers, and the literal heading "## Sources Read"
-in English.
+goal.output_language == "ja" なら、章の本文、見出し、説明文、
+詳細な質問の文面を日本語で書いてください。コードブロック、ファイルパス、
+JSON キー、[REF: ...] マーカー、固定見出し「## Sources Read」は
+英語のまま維持してください。
 \"\"\",
   subagent_type="chapter-investigator"
 )
 ```
 
-**Important constraints**:
+**重要な制約**:
 
-- **MANDATORY: Emit ALL chapter `task()` calls in a SINGLE assistant turn (parallel dispatch).**
-  This is the most important rule of Phase 3. Read carefully — getting it wrong makes Phase 3 take **N× longer** than it needs to.
+- **必須。全章分の `task()` 呼び出しを同じアシスタントターンでまとめて発行し、並列実行します。**
+  Phase 3 の所要時間を左右する最重要ルールです。逐次実行にすると所要時間が必要な時間の **N 倍**に延びます。
 
-  **WRONG (sequential — DO NOT DO THIS):**
+  **誤った例（逐次実行）**
   ```
-  Assistant turn 1: task("ch-02 ...")             ← issue ONE task
-                    ← wait for the Observation
-  Assistant turn 2: task("ch-03 ...")             ← then issue the next
-                    ← wait
-  Assistant turn 3: task("ch-06 ...")
+  アシスタントターン 1: task("ch-02 ...")   ← 1 件だけ発行
+                         ← 実行結果を待つ
+  アシスタントターン 2: task("ch-03 ...")   ← 次の 1 件を発行
+                         ← 実行結果を待つ
+  アシスタントターン 3: task("ch-06 ...")
                     ...
   ```
-  This pattern serialises everything. If each `chapter-investigator` takes 4 minutes and you have 8 chapters, Phase 3 takes ~32 minutes. The runtime's sub-agent concurrency pool is **wasted** because you only ever have 1 sub-agent in flight at a time.
+  この例ではすべてが逐次実行されます。`chapter-investigator` の所要時間が 1 章あたり 4 分で、全 8 章なら Phase 3 は約 32 分かかります。同時に実行するサブエージェントが 1 つなので、実行環境の並列枠を活用できません。
 
-  **CORRECT (parallel — REQUIRED):**
+  **正しい例（並列実行が必須）**
   ```
-  Assistant turn 1: task("ch-02 ...")
-                    task("ch-03 ...")
-                    task("ch-06 ...")
-                    task("ch-08 ...")
-                    task("ch-11 ...")
-                    ... (one task() per chapter, ALL emitted back-to-back)
-                    ← yield, do NOT plan / think / write anything else
-  Single Observation turn: receives all N results at once
+  アシスタントターン 1: task("ch-02 ...")
+                         task("ch-03 ...")
+                         task("ch-06 ...")
+                         task("ch-08 ...")
+                         task("ch-11 ...")
+                         ...（各章につき 1 回の task() を連続して発行）
+                         ← 処理を実行環境に渡し、追加の計画や記述はここで止める
+  実行結果のターン 1 回で、全 N 件の結果を一括で受け取る
   ```
-  In one assistant turn, emit one `task()` tool call per chapter, back-to-back, with NO intervening text, NO `thought`-style narration, NO partial writes — just the task calls. Then yield control. The runtime fans them out concurrently and returns all Observations together when they complete.
+  同じアシスタントターン内で、章ごとに `task()` を 1 回ずつ連続して呼び出します。途中に説明文や `thought` 形式の記述、部分的な書き込みは挟みません。呼び出し後は制御を実行環境へ渡します。実行環境は並列に処理し、完了した全件の結果をまとめて返します。
 
-  With a sub-agent concurrency of 5 and 8 chapters: ~2 batches of ~4 minutes each → ~8 minutes total instead of 32. **Wall time scales by `1 / concurrency`**.
+  同時実行数が 5 で全 8 章の場合、約 4 分の処理が 2 回で、合計は約 8 分です。逐次実行での 32 分から短縮されます。**経過時間はおおむね `1 / 同時実行数` に比例します**。
 
-  **Self-check before emitting `task()`:**
-  Have you written the prompts for **every** chapter that needs investigation in this Phase 3 round? If not, finish drafting them first, THEN emit them all together. Never emit one and "see how it goes" — that is the sequential anti-pattern.
+  **`task()` 発行前の確認**
+  今回の Phase 3 で調査する**すべての章**のプロンプトが準備できているか確認します。不足分を書き終えてから一括で発行します。1 件だけ試しに発行して結果を待つと、逐次処理になります。
 
-  **Runtime concurrency mechanics.** Claude Code's `Task` tool dispatches sub-agents in parallel up to its own pool. Other runtimes integrating the same skill should configure their own sub-agent pool similarly so the batch actually runs in parallel rather than being serialised at the executor level.
+  **実行環境の並列処理**。Claude Code の `Task` ツールは自身の同時実行枠の範囲でサブエージェントを並列に起動します。他の実行環境に組み込む場合も、実行側で逐次処理されないよう、サブエージェントの並列枠を設定します。
 
-- **Prompt cache is NOT shared**: each sub-agent has an isolated LLM context, so token usage is 5–10× the main agent.
-- **The sub-agent writes the chapter draft directly via the Write tool** (saved as a file, NOT returned in the task result text). The main agent reads the return value and appends detail questions into `questions.json`.
-- **One `task()` per chapter**. Bundling all chapters into a single `task` call defeats the purpose (the isolated context per chapter disappears).
+- **プロンプトキャッシュは共有されません**。各サブエージェントが独立した LLM コンテキストを持つため、トークン消費はメインエージェントの 5～10 倍です。
+- **サブエージェントは Write ツールで章の下書きを直接保存します**。本文はファイルに書き、タスク結果には含めません。メインエージェントは戻り値を読み、詳細な質問を `questions.json` に追加します。
+- **各章につき `task()` を 1 回呼び出します**。すべての章を 1 回の `task` 呼び出しにまとめると、章ごとにコンテキストを分離できません。
 
-**When the `task` tool is unavailable**, the main agent performs STEP A-F itself per chapter.
+**`task` ツールが利用できない場合**、メインエージェントが各章の STEP A～F を実施します。
 
 ---
 
-### 🆕 outline-mode chapter writing (when `depth_mode == "outline" | "interactive"`)
+### 🆕 アウトラインモードでの章の執筆（`depth_mode == "outline" | "interactive"`）
 
-This section does NOT apply in `comprehensive` mode. In outline mode, Phase 3's behaviour is replaced by OUT-A through OUT-D below.
+このセクションは **`comprehensive` モードでは適用されない**。outline モードの場合、Phase 3 の動作は以下の OUT-A〜OUT-D に置き換わる。
 
-#### OUT-A: Generate Layer 1 chapters (02-entities / 03-actions / 04-data / 05-dependencies)
+#### OUT-A: Layer 1 章（02-entities / 03-actions / 04-data / 05-dependencies）の生成
 
-Each Layer 1 chapter **exhaustively lists the "overview table" for that language**. Procedure:
+各 Layer 1 章は **「対応言語の概観テーブル」を全列挙**する。手順:
 
-1. Consult `.cc-rsg/skill/references/outline-tables.md` for the per-language catalogue.
-2. **Use `glob` + `grep` to mechanically extract every entity**:
-   - Ruby/Rails models: `grep "^class \\w+" --type ruby app/models/`
+1. `.cc-rsg/skill/references/outline-tables.md` で言語別カタログを参照
+2. **`glob` + `grep` で全 entity を機械抽出**:
+   - Ruby/Rails の Models: `grep "^class \\w+" --type ruby app/models/`
    - Controllers: `grep "^class \\w+Controller" --type ruby app/controllers/`
-   - Etc., using the patterns from outline-tables.md for the target language.
-3. Render the result as an **exhaustive Markdown table** — no omissions. 1 entity = 1 row.
-4. Always add a **Confidence label** in each cell (🟢 VERIFIED / 🟡 INFERRED / 🔴 ASSUMED):
-   - 🟢: the file of that entity was confirmed by reading it with the Read tool
-   - 🟡: only the `grep` hit was confirmed; body unread
-   - 🔴: inference based on framework-typical behaviour
-5. The summary column is 1 line (≤ 80 characters). **Do not write detailed logic** — leave that to Layer 3 deep-dives.
+   - 等、言語に応じて outline-tables.md のパターン使用
+3. 抽出結果を **Markdown 表として全列挙**。漏らさない。1 entity = 1 行
+4. 各セルに **Confidence ラベル**（🟢 VERIFIED / 🟡 INFERRED / 🔴 ASSUMED）を必ず付与
+   - 🟢 対象エンティティのファイルを Read ツールで読んで確認済み
+   - 🟡: `grep` ヒットのみ確認、本文は未読
+   - 🔴: フレームワーク典型挙動からの推測
+5. 概要列は 1 行（80 文字以内）。**詳細ロジックは書かない** — 深掘りは Layer 3 で
 
-**At the end of each chapter you MUST place a "deep-dive candidates" section** (see OUT-C).
+**章末に必ず「深掘り候補」セクション**を置く（OUT-C 参照）。
 
-#### OUT-B: Generate Layer 2 chapter (06-diagrams) — Mermaid
+#### OUT-B: Layer 2 章（06-diagrams）の Mermaid 生成
 
-- ER diagram (auto-derived from Entities + Data tables)
-- Module dependency diagram
-- Representative sequence (1–3 of the most typical request flows)
-- State-transition diagram (when key entities have `status` columns, etc.)
+- ER 図（Entities + Data 表から自動派生）
+- モジュール依存図
+- 代表シーケンス（最も典型的なリクエストフロー 1〜3 本）
+- 状態遷移図（主要 entity の status カラム等が存在する場合）
 
-Each diagram has a **one-line caption** and a "how to read this" hint. If a diagram cell is `[INFERRED]`, say so explicitly.
+各図には**1 行のキャプション**と「読み方の補助」を添える。図の出典セルが `[INFERRED]` の場合はその旨を明示。
 
-#### OUT-C: "Deep-dive candidates" list at the end of each Layer 1 chapter
+#### OUT-C: 各 Layer 1 章末の「深掘り候補」リスト
 
-Place at the end of each chapter, using this format:
+各章末に必ず以下のフォーマットで配置:
 
 ```markdown
-### Deep-dive candidates (refer to them by ID)
+### 深掘り候補（番号で指示してください）
 
-- **D-001**: M-013 `Issue` class — authorisation guard logic [🔴 ASSUMED, complex]
-- **D-002**: C-018 `ProjectsController#index` — visibility decision [🟡 INFERRED, business-critical]
-- **D-003**: Sequence "Issue notification delivery" — subscribers resolution [🔴 ASSUMED]
+- **D-001**: M-013 `Issue` クラスの権限ガードロジック [🔴 ASSUMED, 複雑]
+- **D-002**: C-018 `ProjectsController#index` の visibility 判定 [🟡 INFERRED, business-critical]
+- **D-003**: シーケンス「Issue 通知配信」の subscribers 解決 [🔴 ASSUMED]
 ```
 
-Selection criteria (see the end of references/outline-tables.md):
-1. Rows with many 🔴 ASSUMED labels.
-2. High-complexity rows (top 10% by method count / association count / file line count).
-3. Rows containing business-critical keywords (auth / payment / permission / audit, etc.).
+選定基準（references/outline-tables.md の末尾を参照）:
+1. 🔴 ASSUMED ラベルが多い行
+2. 複雑度が高い行（メソッド数 / 関連数 / ファイル行数の上位 10%）
+3. business-critical キーワード（auth / payment / permission / audit 等）を含む行
 
-#### OUT-D: Drop the body-length constraints
+#### OUT-D: 章本文の長さ制約は撤廃
 
-In outline mode:
-- **The "200 lines / 10 REFs / 5 Sources Read" requirements do NOT apply.**
-- Instead the MECE criterion is "**every entity appears in some row of some table**" (Phase 4's `coverage-check.py` decides this automatically).
-- The chapter body consists of: table + 1–2 paragraphs of explanation + Mermaid diagrams (where applicable) + the deep-dive candidates list.
-
----
-
-### Phase-specific cautions
-- **In `comprehensive` mode**: writing a chapter without reading the code is forbidden. You may cite only files listed in Sources Read. ≥ 200 lines / ≥ 10 REFs / ≥ 5 Sources Read must be satisfied.
-- **In `outline` / `interactive` mode**: "exhaustive entity listing" takes precedence. Apply Confidence labels honestly per cell — do NOT over-apply 🟢 (only for files actually viewed).
-- Cross-chapter consistency is checked in Phase 4.
-- Do not hide uncertainty markers; keep them explicit in the draft. They are the starting point for Phase 5 dialogue.
-- **Phase 3 progression gate (mandatory)**: do NOT declare Phase 3 complete unless **every** chapter in `wbs.json.chapters[]` (standard, reserved, AND user_custom) has a non-empty body in `drafts/` (at least 10 non-blank lines outside of code fences). The agent MUST verify this before updating `state.json` to mark Phase 3 complete; declaring "complete" while chapters are still stubs is a contract violation and triggers an immediate Phase 4 fail.
+outline モードでは:
+- **200 行以上 / REF 10 件以上 / Sources Read 5 件以上 は適用しない**
+- 代わりに「**全 entity が表のいずれかの行に列挙されているか**」が MECE 基準（Phase 4 の coverage-check.py が自動判定）
+- 章本文は表 + 1〜2 段落の解説 + Mermaid 図（該当章のみ）+ 深掘り候補リスト、で構成
 
 ---
 
-## Phase 4: Verify (checks + loopback)
+### このフェーズで気を付けること
+- **`comprehensive` モード時**: コードを読まずに章を書くのは禁止。Sources Read に列挙したファイルしか参照してはいけない。200 行 / REF 10 件 / 5 Sources Read を満たす必要あり。
+- **`outline` / `interactive` モード時**: 「全 entity 列挙」を最優先。各セルの Confidence ラベルを正直に付ける。🟢 を過剰に付けない（実際に view したものだけ）。
+- 章間の整合性は Phase 4 で検証する。
+- 不確実性マーカーは隠蔽せず、ドラフトに明示的に残す。これが Phase 5 対話の出発点になる。
+- **Phase 3 の完了条件（必須）**。`wbs.json.chapters[]` に含まれるすべての章（標準章、予約章、利用者指定の章）が `drafts/` にあり、本文が空でないこと（コードフェンス外で空行を除き最低 10 行）を確認します。確認してから `state.json` を更新して Phase 3 を完了にします。骨組みのままの章が残っていれば、規約違反として Phase 4 は即時失敗します。
 
-### Purpose
-Run inventory cross-check, per-chapter quality metrics, MECE check, and consistency checks automatically, looping failing chapters back to Phase 3.
+---
 
-### Procedure
+## Phase 4 検証と差し戻し
 
-1. **Generate trace.json**
+### 目的
+インベントリ照合、章品質メトリクス、MECE 検査、整合性検査を自動実行し、不合格章を Phase 3 にループバックさせる。
+
+### 動作手順
+
+1. **trace.json の生成**
    ```bash
    python .cc-rsg/skill/scripts/build-trace.py --cc-rsg-dir .cc-rsg --target-dir-for-required drafts
    ```
-   This resolves every `[REF: path:line]` in `drafts/*.md` to a SRC unit and produces the MECE aggregation.
+   これで drafts/*.md 内の `[REF: path:line]` を全件 SRC ユニットに解決し、MECE 集計が出る。
 
-2. **Run coverage-check.py (mandatory; exit code is binding)**
+2. **coverage-check.py の実行（必須。終了コードに従う）**
    ```bash
    python .cc-rsg/skill/scripts/coverage-check.py \
      --cc-rsg-dir .cc-rsg \
      --target-dir-for-required drafts \
      --output-format text
    ```
-   This invocation is **non-optional**. The script's exit code is the gate:
-   - `0` → all checks pass; Phase 4 may proceed.
-   - `1` → at least one check failed; go to step 3 (loopback). Recording `all_quality_gates_passed: true` in `state.json` while exit is 1 is forbidden.
-   - `2` → required artefacts (e.g. `inventory.json`) missing; surface to user.
+   この実行は**必須**です。スクリプトの終了コードに従って分岐します。
+   - `0` → すべての検証に合格。Phase 4 を続行できます。
+   - `1` → 少なくとも 1 件の検証に失敗。手順 3 の差し戻しへ進みます。`state.json` に `all_quality_gates_passed: true` を記録してはいけません。
+   - `2` → `inventory.json` などの必須成果物が不足。利用者に報告します。
 
-   Checks performed (12 total):
-   - inventory count (min: `max(50, files / 20)`)
-   - macro-type INV ratio (max 20%)
-   - covered_by fill rate (90%)
-   - per-chapter body lines (≥ 200), `[REF:]` count (≥ 10), code blocks (≥ 3), Mermaid (≥ 1), Sources Read items (≥ 5) — **applied only to `kind: "standard"` chapters; `user_custom` chapters are exempt**
-   - questions count (≥ 10), open ratio (≤ 20%)
-   - MECE coverage (≥ 70%)
-   - **Check 12 — User-custom deliverables**: every filename in `goal.json.user_custom_deliverables` must exist in the target directory (`drafts/` in Phase 4, `final/` in Phase 6) AND have a non-empty body (≥ 10 non-blank lines outside code fences).
+   検証項目（合計 12 件）
+   - inventory 件数（min: max(50, files/20)）
+   - macro 型 INV 比率（上限 20%）
+   - covered_by 充填率（90%）
+   - 章ごとの本文行数（200 行以上）、`[REF:]` 数（10 件以上）、コードブロック（3 個以上）、Mermaid（1 枚以上）、Sources Read（5 件以上）。**`kind: "standard"` の章にのみ適用し、`user_custom` の章は免除します**。
+   - questions 件数（10+）、open 比率（上限 20%）
+   - MECE カバレッジ（70%+）
+   - **チェック 12。利用者指定の成果物**。`goal.json.user_custom_deliverables` に記載された全ファイルが対象ディレクトリ（Phase 4 では `drafts/`、Phase 6 では `final/`）にあり、空でない本文（コードフェンス外で空行を除き最低 10 行）が必要です。
 
-3. **Failure → loop back to Phase 3**
-   - When exit code is 1, read the "gate decision" section of the output and:
-     1. Identify the failed chapter (e.g. `chapter 05-data-model.md: [REF:] count is 7 < required 10`)
-     2. **Read additional sources** corresponding to the chapter's `assigned_inventory_ids`
-     3. Add to Sources Read, raise `[REF:]` count, thicken the body
-     4. Re-run coverage-check.py
-   - For `user_custom` chapters that are missing or empty, treat the failure the same way: return to Phase 3 and fill the chapter using `wbs.json.chapters[].source_intent` and any Phase 5 dialogue answers that pertain to it.
-   - Maximum iterations: **3**. If a `kind: "standard"` chapter still fails after 3 attempts, record it in `99-unresolved.md` as "insufficient quality" and continue. A failing `kind: "user_custom"` chapter must NOT be silently demoted to `99-unresolved.md`; instead, prompt the user via `AskUserQuestion` to (a) keep retrying, (b) reduce scope, or (c) abandon the deliverable explicitly.
+3. **不合格 → Phase 3 ループバック**
+   - 終了コードが 1 なら、出力の「gate decision」欄を読んで次の手順を実施します。
+     1. 不合格章を特定（例: `章 05-data-model.md: [REF:] が 7 個 < 10 個必要`）
+     2. その章の `assigned_inventory_ids` に対応するソースを **追加 view**
+     3. Sources Read に追加し、`[REF:]` を増やし、本文を厚くする
+     4. 再度 coverage-check.py を実行
+   - `user_custom` の章が欠けている場合や本文が空の場合も、同じように Phase 3 に戻します。`wbs.json.chapters[].source_intent` と関連する Phase 5 の対話の回答に基づいて章を書きます。
+   - 繰り返しは**最大 3 回**です。`kind: "standard"` の章が 3 回試しても失敗する場合は、`99-unresolved.md` に「品質基準未達」と記録して続行します。`kind: "user_custom"` の章が失敗した場合は、`AskUserQuestion` で利用者に、(a) 再試行の継続、(b) 範囲の縮小、(c) 成果物の明示的な取り下げのいずれかを確認します。無断で `99-unresolved.md` に移しません。
 
-4. **Cross-reference verification**
-   - Check whether any cross-chapter inconsistency exists for the same concept.
-   - File inconsistencies into `questions.json` with `priority: critical`.
+4. **クロスリファレンス検証**
+   - 章間で同一概念に対する記述が矛盾していないかチェック。
+   - 矛盾は `questions.json` に `priority: critical` で追加。
 
-5. **Deduplicate questions**
-   - Detect duplicates across the entire Question Bank.
-   - Merge only the "obviously identical"; flag the "similar but subtly different" as groups for Phase 5 confirmation.
+5. **疑問の正規化（deduplication）**
+   - Question Bank 全体に対して重複検出を実施。
+   - 「明らかに同一」のみ自動マージ、「似ているが微妙に違う」はグループ化フラグを立てて Phase 5 で確認。
 
-6. **Save the verification report**
-   - Save `coverage-check.py --output-format json` output to `.cc-rsg/coverage-report.json`.
-   - Save a human-readable version to `.cc-rsg/coverage-report.md`.
+6. **検証レポートの保存**
+   - `coverage-check.py --output-format json` の結果を `.cc-rsg/coverage-report.json` に保存。
+   - 人間可読版を `.cc-rsg/coverage-report.md` に保存。
 
-7. **Phase 4 complete**
-   - Once every chapter passes (or hits the 3-attempt qualitative limit), update `state.json` and proceed to Phase 5.
+7. **Phase 4完了**
+   - 全章 PASS（または 3 回試行後の質的限界到達）で `state.json` を更新し、Phase 5 へ進む。
 
-### Phase-specific cautions
-- **Do not proceed to Phase 5 until coverage-check.py PASSes** (up to 3 loop iterations). Setting `phase_4.all_quality_gates_passed: true` is only allowed when the most recent `coverage-check.py` invocation returned exit code 0.
-- The loopback is not "padding the prose" — its purpose is to **read more real code, add more citations, and thicken the explanation**.
-- Missing cross-chapter inconsistencies makes Phase 5 dialogue explode. Squash them in Phase 4.
-- **`coverage_rate` < 100% with `all_quality_gates_passed: true` is a contradiction** and is never permitted. If full coverage is impossible within 3 iterations, leave `all_quality_gates_passed: false`, record the unfinished chapters, and surface to the user instead of advancing.
+### このフェーズで気を付けること
+- **coverage-check.py に合格してから Phase 5 へ進みます**（差し戻しは最大 3 回）。`phase_4.all_quality_gates_passed: true` にできるのは、直近の `coverage-check.py` の終了コードが 0 の場合だけです。
+- ループバックは「単に文章を水増しする」ことではない。**実コードを追加で読み、引用を増やし、説明を厚くする** ことが目的。
+- 章間矛盾を見逃すと Phase 5 の対話量が爆発する。Phase 4 で潰す。
+- **`coverage_rate` が 100% 未満の状態で `all_quality_gates_passed: true` にすることは禁止です**。3 回の再試行で全件を網羅できなければ、`all_quality_gates_passed: false` のままとし、未完了の章を記録して利用者に報告します。次のフェーズには進みません。
 
 ---
 
-## Phase 5: Refine via Dialogue
+## Phase 5 対話による仕様の精緻化
 
-### Purpose
-Through dialogue with the user, resolve uncertainty markers and the Question Bank, refining the spec.
+### 目的
+利用者との対話で不確実性マーカーと Question Bank を解消し、仕様書を精緻化する。
 
-### All 3 stages are mandatory
+### 3 段階すべて必須
 
-`coverage-check.py` enforces `--max-open-ratio 0.2`, so leaving more than 20% of items as `open` blocks progression to Phase 6. Run all 3 stages.
+`coverage-check.py` で `--max-open-ratio 0.2` を強制しているため、open のまま 20% を残すと Phase 6 に進めない。3 段すべて実施する。
 
-#### Stage 1: Present the big picture (mandatory, once)
+#### 第1段: 全体像提示（必須・1回）
 
-Ask the user **a single question** via `ask_user_question`:
+`ask_user_question` で **1問** だけ提示:
 
 ```
-Unresolved questions: N items
-Per-category breakdown: business_rule X, architecture Y, data_model Z, ...
-Per-severity breakdown: critical X, important Y, nice-to-have Z
+未解決疑問の総数: N 件
+カテゴリ別内訳: 業務ルール X 件、アーキテクチャ Y 件、データモデル Z 件、…
+優先度別内訳: critical X 件、important Y 件、nice-to-have Z 件
 
-Pick a progress mode:
-- Answer every question one by one (most thorough)
-- Answer only critical ones (faster)
-- Mark every remaining question abandoned and skip to Phase 6 (fastest, lower quality)
+進行モードを選択してください:
+- すべての疑問に1件ずつ回答する（最も丁寧）
+- critical のみ回答する（時間短縮）
+- 推測で全部 abandoned にして Phase 6 へ（最速・品質低下）
 ```
 
-choices: `["Answer all", "Critical only", "Skip with abandoned"]`, allow_free_text: true
+choices: `["すべて回答", "critical のみ", "推測で省略"]`、allow_free_text: true
 
-#### Stage 2: Present critical clusters (mandatory, at least 3 clusters)
+#### 第2段: critical クラスタ提示（必須・最低 3 クラスタ）
 
-If Stage 1 selects "Answer all" or "Critical only", group the critical questions into related clusters.
-**At least 3 clusters** are required (if fewer naturally, split mid-grain).
+第1段で「すべて」または「critical のみ」を選んだ場合、critical な疑問を関連クラスタにまとめて提示。
+**最低 3 クラスタ** を作成（クラスタが足りない場合は中粒度で分割）。
 
-Present each cluster as one `ask_user_question`:
+各クラスタは `ask_user_question` で1問として提示:
 ```
-Business-rule cluster A (#Q-005, #Q-008, #Q-012)
-These are questions around the purchase flow.
-Answer them in sequence?
+業務ルールクラスタ A（#Q-005, #Q-008, #Q-012）
+これらは購入フロー周辺の疑問です。
+連続して回答しますか？
 
-- Answer in sequence (recommended)
-- Postpone this cluster
-- Mark this cluster abandoned
+- 連続回答する（推奨）
+- このクラスタは後回し
+- このクラスタは全部 abandoned
 ```
 
-#### Stage 3: Per-question dialogue (the rest of the questions)
+#### 第3段: 個別対話（残り全疑問）
 
-Present each question via `ask_user_question`:
+各疑問について `ask_user_question` で個別提示:
 
-- **question**: the relevant code excerpt + tentative assumption + risk
-- **choices**: `["Inference is fine (reflect in spec)", "Enter the correct answer", "Need SME confirmation, skip", "Cannot ever resolve (abandoned)"]`
+- **question**: 該当コード抜粋 + 暫定仮定 + リスク
+- **choices**: `["推測でOK（仕様書に反映）", "正解を入力", "SMEに確認が必要なのでスキップ", "永遠に確定できない（abandoned）"]`
 - **allow_free_text**: true
 
-Reflect the answer into the corresponding entry in `questions.json`:
-- `Inference is fine` → `status: answered`, `answer: <tentative inference>`
-- `Enter the correct answer` → `status: answered`, `answer: <user free-form input>`
-- `Need SME confirmation` → `status: skipped`
+回答を `questions.json` の各エントリに反映:
+- `推測でOK` → `status: answered`, `answer: <暫定推測>`
+- `正解を入力` → `status: answered`, `answer: <ユーザー自由入力>`
+- `SMEに確認が必要` → `status: skipped`
 - `abandoned` → `status: abandoned`
 
-### To prevent Phase 5 "padding" by the agent
+### Phase 5 で agent が「水増し」しないために
 
-**If `questions.json` has fewer than 10 entries**:
-- Before starting Phase 5, review the Phase 3 drafts and extract at least 5 ambiguous spots into `questions.json`.
-- Extraction angles:
-  - Spots where the naming convention or design intent is unclear
-  - Spots where the business rule can only be inferred
-  - Spots where error-handling policy admits multiple interpretations
-  - Special implementations diverging from framework defaults
-  - Handling of unused / deprecated code
+**questions.json が 10 件未満の場合**:
+- Phase 3 のドラフトレビューで「アンビギュアスな箇所」を最低 5 件抽出し、questions.json に追加してから Phase 5 を開始する。
+- 抽出観点:
+  - 命名規則や設計意図が曖昧な箇所
+  - ビジネスルールが推測でしか書けない箇所
+  - エラーハンドリング方針が複数解釈可能な箇所
+  - フレームワーク標準と異なる特殊実装の意図
+  - 未使用コード / 廃止予定コードの扱い
 
-### Applying answers
+### 回答の反映
 
-- Reflect each answer into the corresponding chapter draft (remove or update uncertainty markers).
-- Fill in `[BLOCKED: see Q-NNN]` sections.
-- **Answers that define a new deliverable structure are actions, not notes.** If a dialogue answer fixes the contents/sections of a `kind: "user_custom"` chapter that is still empty (or fixes a new file the user introduced in Phase 5), the agent MUST:
-  1. Update the corresponding `wbs.json.chapters[]` entry — set or refine `chapter_title`, `assigned_inventory_ids`, and append the answer text to `source_intent`.
-  2. Push the chapter back to Phase 3 (re-open with `status: "pending"`) and run a `chapter-investigator` pass (or the in-line equivalent) to actually write the file.
-  3. Re-run `coverage-check.py` after Phase 3 finishes. Only when the file exists with body content may the chapter be marked `status: "done"`.
-- Recording the user's answer in `99-unresolved.md` or in `state.json.phase_5.user_feedback` **without** triggering chapter creation is a contract violation: the user asked for a deliverable, not for a note about a deliverable.
+- 各回答を該当する章ドラフトに反映（不確実性マーカーを除去 or 更新）
+- `[BLOCKED: see Q-NNN]` 節を本文で埋める
+- **新しい成果物の構成を定める回答は、実際の作成に反映します**。対話の回答によって、まだ空の `kind: "user_custom"` の章の内容や節構成が確定した場合、または Phase 5 で利用者が新しいファイルを指定した場合は、以下を実施します。
+  1. `wbs.json.chapters[]` の該当項目を更新します。`chapter_title` と `assigned_inventory_ids` を設定または調整し、回答の文面を `source_intent` に追記します。
+  2. `status: "pending"` に戻して章を Phase 3 に差し戻し、`chapter-investigator` またはメインエージェントによる同等の手順でファイルを執筆します。
+  3. Phase 3 の終了後に `coverage-check.py` を再実行します。本文のあるファイルが存在することを確認してから、章を `status: "done"` にします。
+- 利用者の回答を `99-unresolved.md` や `state.json.phase_5.user_feedback` に記録するだけで、依頼された章の作成を実行しなければ、規約違反です。
 
-### Re-reconnaissance (only when needed)
+### 再偵察（必要時のみ）
 
-If the answer makes additional investigation necessary, re-read the relevant code with the Read tool as an extra step in Phase 3 and update the chapter.
+回答を受けて追加調査が必要になった場合は、Phase 3 の追加手順として Read ツールで該当コードを読み直し、章を更新します。
 
-### Phase 5 completion criteria
+### Phase 5 完了判定
 
-Satisfy `coverage-check.py`'s `--max-open-ratio 0.2` criterion:
-- At least 80% of all questions are `answered` / `skipped` / `abandoned`
-- Strictly less than 20% remain `open`
-- Continue Phase 5 until this is reached.
+`coverage-check.py` の `--max-open-ratio 0.2` 基準を満たす:
+- 全疑問の少なくとも 80% が `answered` / `skipped` / `abandoned` のいずれか
+- `open` のまま残るのは 20% 未満
+- これを満たすまで Phase 5 を継続。
 
-### Phase 5 skip prevention (mandatory)
+### Phase 5 の省略防止（必須）
 
-Phase 5 dialogue must actually happen. Recording `phase_5.status: "complete"` while:
-- `questions.json` contains ≥ 20% of questions with `status: "open"`, OR
-- Zero `AskUserQuestion` calls have been emitted in Phase 5, OR
-- No question entry in `questions.json` has a populated `answer` field
+Phase 5 では対話を実際に行います。次のいずれかに該当する場合、`phase_5.status: "complete"` を記録してはいけません。
+- `questions.json` 内の質問のうち 20% 以上が `status: "open"`。
+- Phase 5 で `AskUserQuestion` を 1 回も呼び出していない。
+- `questions.json` で `answer` に値が入った質問が 1 件もない。
 
-— is a contract violation. Each of these states is an automatic Phase 5 fail; the agent must restart the 3-stage dialogue, not advance to Phase 6.
+いずれも自動的に Phase 5 の失敗となります。Phase 6 には進まず、3 段階の対話をやり直します。
 
-Concretely, before declaring Phase 5 complete the agent MUST:
-1. Count `open` vs total questions. If `open / total > 0.2`, continue dialogue.
-2. Verify at least the **Stage 1 overview** AND the **Stage 2 critical clusters** dialogues were actually presented to the user via `AskUserQuestion` (Stage 3 individual questions for the residual). Internal notes or `state.json.phase_5.user_feedback` strings do NOT substitute for actual dialogue.
-3. Record per-question `answered_by` (user vs. agent inference) and `answered_at` (real UTC timestamp). Bulk-marking 50 questions as "answered" without dialogue is a contract violation.
+Phase 5 を完了する前に、以下を必ず確認します。
+1. 全質問数と `open` の件数を数えます。`open / total > 0.2` なら対話を続けます。
+2. 少なくとも **Stage 1 の全体像**と **Stage 2 の重大な質問グループ**を、`AskUserQuestion` で利用者に提示したことを確認します。残りは Stage 3 で個別に尋ねます。内部メモや `state.json.phase_5.user_feedback` の文字列で対話を代替することはできません。
+3. 質問ごとに `answered_by`（利用者の回答かエージェントの推測か）と `answered_at`（実際の UTC 時刻）を記録します。対話せずに 50 件まとめて `answered` にすることは規約違反です。
 
-The Phase 6 intent-vs-delivery audit re-verifies these constraints; failure routes back to Phase 5.
+Phase 6 で依頼内容と成果物を照合する際、これらの条件をもう一度検証します。失敗した場合は Phase 5 に戻ります。
 
-### Phase-specific cautions
-- Skipping Stage 1 / Stage 2 and doing only Stage 3 is forbidden (the user loses the big picture).
-- Demanding SME-grade answers for every question breaks the dialogue. `nice-to-have` items are allowed to remain as inferences.
-- `abandoned` is reserved for "truly unanswerable in the long term" cases — do not abuse it as a shortcut.
-- **Bulk marking dozens of questions as `answered` without dialogue is a contract breach** — the user did not answer them; the agent silently dropped them. The correct action is either to actually run the dialogue, or to honestly mark them `abandoned` with a reason.
+### このフェーズで気を付けること
+- 第1段・第2段をスキップして第3段だけ実施するのは禁止（利用者が全体像を掴めない）
+- 全疑問に SME レベルの正解を求めると対話が破綻する。`nice-to-have` は推測のままで進めることを許容する
+- `abandoned` は本物の「答えが永遠に出ない」ものに限る（労力削減のための濫用禁止）
+- **対話をせずに数十件の質問を一括で `answered` にすることは規約違反です**。利用者に実際に尋ねるか、理由を記録して `abandoned` にします。
 
 ---
 
-## Phase 6: Deliver
+## Phase 6 納品
 
-### Purpose
-Output the final spec as Markdown under `.cc-rsg/final/`.
+### 目的
+最終成果物として仕様書一式を`.cc-rsg/final/`配下にMarkdownで出力する。
 
-### Procedure
+### 動作手順
 
-File names follow the ASCII slug convention finalised in Phase 2 (`^(0\d|[1-9]\d)-[a-z0-9-]+\.md$`; reserved files: `00-metadata.md` / `99-unresolved.md` / `traceability.md`). Phase 6 does not create new names; it fills in the skeleton files generated in Phase 2.
+ファイル名は Phase 2 で確定済みの ASCII slug 規約(`^(0\d|[1-9]\d)-[a-z0-9-]+\.md$`、予約ファイル: `00-metadata.md` / `99-unresolved.md` / `traceability.md`)に従う。Phase 6 では新規命名は行わず、Phase 2 で生成済みのスケルトンに本文を充填する。
 
-1. **Merge chapter drafts**
-   - Copy every chapter in `wbs.json.chapters[]` — standard, reserved, AND user_custom — from `drafts/` to `.cc-rsg/final/` in the template-defined order (user-custom chapters typically appear at the end unless the user's intent suggests otherwise).
-   - Do NOT change the file names (use the names finalised in Phase 2).
-   - Do NOT silently skip a chapter just because its draft body is short — that is a Phase 3 / Phase 4 failure and must be surfaced, not papered over.
-   - Strip the meta comment at the top of each chapter file.
+1. **章ドラフトの統合**
+   - `wbs.json.chapters[]` のすべての章（標準章、予約章、利用者指定の章）を、テンプレートの順序で `drafts/` から `.cc-rsg/final/` へコピーします。利用者指定の章は、利用者の意図に沿った別の順序がなければ通常は末尾に置きます。
+   - ファイル名は Phase 2 で確定したものを使います。
+   - 下書きの本文が短い場合も章のコピーを無断で省略しません。Phase 3／4 の失敗として報告します。
+   - 各章ファイル冒頭のメタコメントは除去する。
 
-2. **Generate the traceability table (fill in `traceability.md`)**
-   - Phase 2 created `traceability.md` as an empty file; write its body now.
-   - Generate a table mapping each chapter/section to the source code it references.
-   - Format example:
+2. **トレーサビリティ表の生成(`traceability.md` への充填)**
+   - Phase 2 で空ファイルとして生成済みの `traceability.md` に本文を書き込む。
+   - 仕様書の各章・節と、参照したソースコードの対応表を生成する。
+   - 形式例:
 
    ```markdown
-   | Spec section | Source |
+   | 仕様書セクション | 参照元 |
    |----------------|--------|
-   | 3.2 User deactivation | src/jobs/UserDeactivationJob.php:12-58 |
+   | 3.2 ユーザー無効化 | src/jobs/UserDeactivationJob.php:12-58 |
    ```
 
-3. **Generate the "Unresolved items" chapter (fill in `99-unresolved.md`)**
-   - Phase 2 created the empty file; write its body now.
-   - Aggregate `questions.json` entries with `status: abandoned`.
-   - For each unresolved item, record "why it could not be resolved", "how far we inferred", "what is needed to resolve it in the future".
-   - The chapter title in the body follows `goal.json.output_language` (EN example: `Chapter 99: Unresolved Items` / JA example: 「第99章: 未確定事項」). The file name `99-unresolved.md` is fixed regardless of language.
+3. **「未確定事項」章の生成(`99-unresolved.md` への充填)**
+   - Phase 2 で空ファイルとして生成済みの `99-unresolved.md` に本文を書き込む。
+   - `questions.json` の `abandoned` ステータスの疑問を集約する。
+   - 各未確定事項について「なぜ確定できなかったか」「現時点でどこまで推測したか」「将来確定するために何が必要か」を記載する。
+   - 章本文タイトルは `goal.json.output_language` に従う(日本語例: 「第99章: 未確定事項」/ 英語例: `Chapter 99: Unresolved Items`)。ファイル名 `99-unresolved.md` は言語に関わらず固定。
 
-4. **Generate metadata (fill in `00-metadata.md`)**
-   - Phase 2 created the empty file; write its body now.
-   - Include: generation timestamp, commit hash of the target codebase (if available), goal definition finalised in Phase 0, template selection result, cc-rsg version.
+4. **メタデータの生成(`00-metadata.md` への充填)**
+   - Phase 2 で空ファイルとして生成済みの `00-metadata.md` に本文を書き込む。
+   - 含める内容: 生成日時、対象コードベースのコミットハッシュ(取得可能なら)、Phase 0 で確定したゴール定義、テンプレート選定結果、cc-rsg バージョン。
 
-5. **Final deliverable layout**
+5. **最終成果物のレイアウト**
    ```
    .cc-rsg/final/
-   ├── 00-metadata.md       # metadata (created Phase 2, filled Phase 6)
-   ├── 01-overview.md       # Chapter 1: Overview
-   ├── 02-architecture.md   # Chapter 2: Architecture
-   ├── 03-...each chapter...md
-   ├── 99-unresolved.md     # Unresolved items (created Phase 2, filled Phase 6)
-   ├── traceability.md      # Traceability table (created Phase 2, filled Phase 6)
-   ├── manual.md            # Example: a user-custom deliverable declared in goal.json
-   └── README.md            # Reader's guide for the deliverable (generated in Phase 6)
+   ├── 00-metadata.md       # メタデータ(Phase 2 で生成、Phase 6 で充填)
+   ├── 01-overview.md       # 第1章: 概要
+   ├── 02-architecture.md   # 第2章: アーキテクチャ
+   ├── 03-...各章...md
+   ├── 99-unresolved.md     # 未確定事項(Phase 2 で生成、Phase 6 で充填)
+   ├── traceability.md      # トレーサビリティ表(Phase 2 で生成、Phase 6 で充填)
+   ├── manual.md            # goal.json で指定された利用者向け個別成果物の例
+   └── README.md            # 成果物の読み方ガイド(Phase 6 で生成)
    ```
-   Note: standard / reserved file names are ASCII slug-fixed (language-independent); user-custom file names match the verbatim entries in `goal.json.user_custom_deliverables`. Chapter titles in the body follow `goal.json.output_language` (EN example: `# Chapter 1: Overview` / JA example: `# 第1章: 概要`).
+   標準章と予約章のファイル名は、言語にかかわらず固定の ASCII スラッグを使います。利用者指定のファイル名は `goal.json.user_custom_deliverables` の記載をそのまま使います。本文の章タイトルは `goal.json.output_language` に従います（英語は `# Chapter 1: Overview`、日本語は `# 第1章: 概要` など）。
 
-6. **Intent-vs-delivery audit (mandatory; the final gate before completion)**
-   - Re-run `coverage-check.py` against `--target-dir-for-required final`. Exit code must be 0.
-   - Verify that every filename listed in `goal.json.user_custom_deliverables` exists at `.cc-rsg/final/{name}` AND has a non-empty body (≥ 10 non-blank lines outside code fences). Demoting any of these to `99-unresolved.md` or recording them as "for next time" in `state.json` is forbidden.
-   - Verify that the three reserved files (`00-metadata.md`, `99-unresolved.md`, `traceability.md`) all exist under `final/`.
-   - **Verify state.json invariants**:
-     - `current_phase` must equal `6` (and only `6`) when Phase 6 completes. Earlier values such as `2` while `phase_6.status: "complete"` are inconsistent and indicate the agent advanced phases out of order — fail Phase 6 in that case.
-     - For every `i` from 0 to 6, if `phase_i.status == "complete"`, then `phase_j.status` for `j < i` MUST also be `"complete"`. No skipping allowed.
-     - `session_history[]` array MUST be present and non-empty. Missing or empty `session_history` indicates the agent never recorded any phase transition and is a contract violation.
-     - The Phase 5 skip-prevention conditions (see Phase 5 "skip prevention" section) must hold: `questions.json` open-ratio ≤ 20%, ≥ 1 `AskUserQuestion` emitted in Phase 5, ≥ 1 question with populated `answer` field.
-   - If ANY check fails: do NOT mark Phase 6 complete. Instead, reopen the offending chapter(s) (`wbs.json.chapters[].status = "pending"`), return to Phase 3 or Phase 5 as appropriate, and loop. Repeat until every check passes.
-   - If after additional Phase 3/4 iterations the agent still cannot deliver a `user_custom` chapter (e.g. the source code does not support it), use `AskUserQuestion` to obtain explicit user permission to drop the deliverable; only an explicit user opt-out justifies skipping the file. Record the decision in `state.json.phase_6.user_opt_outs[]` with the reason.
+6. **依頼内容と成果物の照合（完了前の必須検証）**
+   - `--target-dir-for-required final` を付けて `coverage-check.py` を再実行します。終了コードは 0 でなければなりません。
+   - `goal.json.user_custom_deliverables` の全ファイルが `.cc-rsg/final/{name}` にあり、本文が空でないこと（コードフェンス外で空行を除き 10 行以上）を確認します。`99-unresolved.md` に移したり、`state.json` に次回対応として記録したりすることは禁止です。
+   - 予約ファイル 3 点（`00-metadata.md`、`99-unresolved.md`、`traceability.md`）が `final/` に揃っていることを確認します。
+   - **state.json で次の条件が成立することを確認します**。
+     - Phase 6 完了時の `current_phase` は必ず `6` です。`phase_6.status: "complete"` なのに `2` などの以前の値なら、順序を守らず進んだことを示すため、Phase 6 は不合格です。
+     - 0～6 の各 `i` で `phase_i.status == "complete"` の場合、`j < i` を満たすすべての `phase_j.status` も `"complete"` でなければなりません。フェーズの省略は禁止です。
+     - `session_history[]` は必須で、空にできません。存在しない場合や空の場合は、フェーズ遷移が一度も記録されておらず、規約違反です。
+     - Phase 5 の省略防止条件を確認します。`questions.json` の `open` が 20% 以下で、Phase 5 の `AskUserQuestion` が 1 回以上、`answer` を持つ質問が 1 件以上です。
+   - 一つでも検証に失敗した場合は Phase 6 を完了にしません。該当章を再開し（`wbs.json.chapters[].status = "pending"`）、状況に応じて Phase 3 または Phase 5 に戻ります。全件合格するまで繰り返します。
+   - Phase 3／4 を追加で繰り返しても、ソースコードで裏付けられないなどの理由で `user_custom` の章を納品できない場合は、`AskUserQuestion` で利用者に取り下げを明示的に承認してもらいます。利用者が明示的に取り下げたときのみ、そのファイルの省略が可能です。判断と理由を `state.json.phase_6.user_opt_outs[]` に記録します。
 
-7. **Timestamps in `state.json`**
-   - Every entry in `state.json.session_history[]` and every `last_updated` / `completed_at` / `timestamp` field MUST use a real UTC timestamp captured at write time (e.g. `date -u +%FT%TZ`). Using a placeholder like `2026-01-01T00:00:00Z` for every event is forbidden — it makes post-mortem analysis impossible.
-   - **Detector for placeholder timestamps**: if every `session_history` entry shares the same suspiciously round timestamp (`T00:00:00Z`, `T12:00:00Z`, or evenly-spaced 10-minute intervals like `T12:00:00Z`, `T12:10:00Z`, …), that is almost certainly synthetic. Regenerate `session_history` with real capture-time values, even retroactively if the original timing was not recorded — note that the timestamps are approximations and explain why in `00-metadata.md`. Never silently keep synthetic timestamps.
+7. **`state.json` のタイムスタンプ**
+   - `state.json.session_history[]` の全項目と、すべての `last_updated`、`completed_at`、`timestamp` には、書き込み時に取得した実際の UTC タイムスタンプを使用します（例として `date -u +%FT%TZ`）。すべてのイベントに `2026-01-01T00:00:00Z` のような仮の値を使うと、事後検証ができなくなるため禁止します。
+   - **仮のタイムスタンプを検出する方法**。`session_history` の全項目が `T00:00:00Z` や `T12:00:00Z` のような同一の時刻を持つ場合、または `T12:00:00Z`、`T12:10:00Z` のように 10 分刻みで並ぶ場合は、仮の値である可能性が非常に高いと判断します。実際に取得した時刻で `session_history` を再生成します。当時の時刻を記録していない場合は事後に再構成し、概算であることと理由を `00-metadata.md` に記載します。仮の値を黙って残すことは禁止です。
 
-8. **Completion notification**
-   - Report to the user the deliverable location, the total page (or section) count, number of resolved questions, number of unresolved items, AND the list of `user_custom_deliverables` that were delivered.
-   - Mark `state.json` as complete only after step 6 passes.
+8. **完了の通知**
+   - 利用者に、成果物の場所、総ページ数または節数、解決済み質問数、未解決事項数、納品した `user_custom_deliverables` の一覧を報告します。
+   - 手順 6 の合格後にのみ、`state.json` を完了状態にします。
 
-### Phase-specific cautions
-- The "unresolved items" chapter (`99-unresolved.md`) must NOT be omitted. It is the root of the spec's credibility.
-- Omitting the metadata chapter (`00-metadata.md`) loses "when, from which version of the code" the spec was generated.
-- Omitting the traceability table (`traceability.md`) makes every statement's origin untraceable.
-- The presence of the three required files (`00-metadata.md` / `99-unresolved.md` / `traceability.md`) AND every file in `goal.json.user_custom_deliverables` is verified by `scripts/coverage-check.py`; missing files raise errors.
-- **Pushing a user-promised deliverable into "future improvements" of `99-unresolved.md` is a contract breach**, not a graceful degradation. The user did not ask for a recommendation that the file be made; they asked for the file. If the file cannot be made, ask the user, do not invent a workaround.
-
----
-
-## 🆕 Phase 6.5: Deep-dive acceptance mode (when `depth_mode` is `outline` or `interactive`)
-
-### Purpose
-
-In `outline` / `interactive` modes, the spec at the end of Phase 6 is only "overview tables + Mermaid + deep-dive candidates". **The user reading the spec points out items of interest and asks for on-the-spot deep-dives** — that is the essence of these modes. Phase 6.5 holds the agent in a **deep-dive acceptance state**, waiting for explicit user instructions, until the env is closed.
-
-### Behaviour
-
-After the Phase 6 completion report, the agent emits the following message and **waits for input**:
-
-```
-✅ Overview spec generation is complete (X chapters / Y tables / Z deep-dive candidates).
-
-Check the "Deep-dive candidates" section at the end of each chapter.
-For items of interest, instruct like this:
-
-- By candidate ID:  "Deep-dive D-001" / "D-007"
-- By entity ID:    "Tell me more about M-013 Issue" / "C-018 ProjectsController"
-- By natural text: "Explain the authorisation model" / "How does Issue notification delivery work?"
-
-To end the deep-dive mode, reply "end" / "complete" / "OK, done".
-```
-
-### Recognising and processing instructions
-
-Recognise user input via the following patterns:
-
-1. **Explicit ID (highest priority)**: matches `D-NNN` / `M-NNN` / `C-NNN` / `T-NNN`, etc. → look up the row/candidate in `wbs.json` / `inventory.json` / per-chapter tables → obtain the file and overview.
-2. **Direct entity name**: `Issue class` / `ProjectsController`, etc. → identify the file via `grep`.
-3. **Natural-language topic**: keywords like `authorisation` / `notification` / `payment` → keyword-search the relevant chapters/table rows, present the top 3 to the user, and ask "Which one do you want to deep-dive?".
-
-### Generating a deep-dive chapter
-
-Once the deep-dive target is fixed:
-
-1. Launch the `chapter-investigator` sub-agent via the `task` tool.
-2. Sub-agent prompt:
-   - Target entity / candidate ID and overview
-   - List of related real source files
-   - "Write 1 chapter at **comprehensive-mode-equivalent quality**" (≥ 200 lines, ≥ 10 REFs, ≥ 1 Mermaid, ≥ 5 Sources Read)
-   - Output path: `.cc-rsg/drafts/deep/D-NNN-{slug}.md` or `M-NNN-{slug}.md`
-3. Display the key findings returned by the sub-agent in the main thread.
-4. **Update traceability.md** (append the deep-dive chapter).
-5. **Update the relevant row in the original Layer 1 chapter**: bump the confidence from 🟡/🔴 → 🟢, add a "see deep-dive `D-001`" link.
-6. Report completion and return to the input-waiting state.
-
-### Ending
-
-When the user sends a completion word ("end", "complete", "OK, done", etc.):
-
-1. Update `state.json` with `phase_6_5_completed_at`.
-2. Re-generate `final/` (consolidating the deep-dive chapters).
-3. Update final/traceability.md to the final version.
-4. Close the env with a thank-you message.
-
-### Phase-specific cautions
-
-- **While waiting for user input, the agent does NOT poll or self-progress**. It moves only after an explicit instruction.
-- If a deep-dive is **requested for a target already covered**, surface the existing deep-dive chapter and ask "Regenerate it?".
-- Sub-agent return values during deep-dive also follow the **mode B contract** (path + summary), not the full body.
-- Be mindful of cumulative cost: each deep-dive equals roughly one comprehensive chapter. Periodically report "N deep-dives so far, cumulative cost ~$X".
+### このフェーズで気を付けること
+- 「未確定事項」章(`99-unresolved.md`)を省略してはならない。仕様書の信頼性を担保する根幹である。
+- メタデータ章(`00-metadata.md`)を省略すると、後で「いつ、どのバージョンのコードから生成したか」が不明になる。
+- トレーサビリティ表(`traceability.md`)を省略すると、各記述の根拠が辿れなくなる。
+- `scripts/coverage-check.py` は必須ファイル 3 点（`00-metadata.md`、`99-unresolved.md`、`traceability.md`）と `goal.json.user_custom_deliverables` の全ファイルを検証します。不足があればエラーになります。
+- **納品を約束した成果物を `99-unresolved.md` の「今後の改善」に移すことは規約違反です**。成果物を作成できない場合は利用者に確認します。
 
 ---
 
-## Question Bank operation
+## 🆕 Phase 6.5 詳細調査の受付（`depth_mode` が `outline` または `interactive` の場合）
 
-### Data structure
+### 目的
 
-Each entry in `.cc-rsg/questions.json` has the following fields:
+`outline` / `interactive` モードでは Phase 6 完了時点の仕様書は「概観テーブル + Mermaid + 深掘り候補」のみ。**ユーザーが気になる箇所を読みながら指摘して、その場で詳細化していく**のがこのモードの本旨。Phase 6.5 は env が明示的に終了されるまで、agent が**深掘り受付状態で待機**する。
+
+### 動作
+
+Phase 6 完了報告の後、agent は以下のメッセージを出して**入力待ち**に入る:
+
+```
+✅ 概観仕様書の生成が完了しました（X 章 / Y 表 / Z 深掘り候補）。
+
+各章末尾の「深掘り候補」を確認してください。
+気になる項目があれば、次のように指示してください。
+
+- 候補 ID で指示:   「D-001 を深掘りして」「D-007」
+- entity ID で指示: 「M-013 Issue を詳しく」「C-018 ProjectsController」
+- 自然文で指示:     「権限まわりを詳しく説明して」「Issue の通知配信の仕組みを」
+
+deep-dive を終了する場合は「終了」「完了」「これで OK」と返信してください。
+```
+
+### 指示の認識と処理
+
+ユーザー入力を以下のパターンで認識:
+
+1. **明示 ID（最優先）**: `D-NNN` / `M-NNN` / `C-NNN` / `T-NNN` 等のパターンに一致 → 該当行/候補を `wbs.json` / `inventory.json` / 各章の表から検索 → 対応する file と概要を取得
+2. **entity 名直接指定**: `Issue クラス` / `ProjectsController` 等の生クラス名 → grep で実ファイル特定
+3. **自然文の topic 指示**: `権限` / `通知` / `決済` 等のキーワード → 該当章/表の行を keyword 検索し、上位 3 件をユーザーに提示して「どれを深掘りますか」と確認
+
+### 深掘り章の生成
+
+該当の深掘り対象が確定したら:
+
+1. `chapter-investigator` サブエージェントを `task` ツールで起動
+2. サブエージェントへの prompt:
+   - 対象 entity / 候補の ID と概要
+   - 該当する実コードファイル一覧
+   - 「**comprehensive モード相当の品質基準**で 1 章を執筆せよ」（200 行+, REF 10+, Mermaid 1+, Sources Read 5+）
+   - 出力先: `.cc-rsg/drafts/deep/D-NNN-{slug}.md` または `M-NNN-{slug}.md`
+3. サブエージェントから戻った key findings をメインが表示
+4. **traceability.md を更新**（深掘り章を追記）
+5. **元の Layer 1 章の該当行を更新**: confidence を 🟡/🔴 → 🟢 に昇格、「→ 深掘り `D-001` 参照」リンクを追加
+6. 完了報告し、再び入力待ちに戻る
+
+### 終了
+
+ユーザーが「終了」「完了」「これで OK」などの完了ワードを送信した時点で:
+
+1. `state.json` を `phase_6_5_completed_at` で更新
+2. `final/` 配下を再生成（深掘り章も含めて統合）
+3. final/traceability.md を最終版に更新
+4. お礼メッセージで env を closing
+
+### このフェーズで気を付けること
+
+- **ユーザー入力を待つ間、agent は polling / 自走を行わない**。明示的指示が来てから動く
+- 同じ深掘り対象を**重複指示された場合**は、既存深掘り章を提示して「再生成しますか？」と確認
+- 深掘り章を書く間も `chapter-investigator` の戻り値は **mode B 契約**（path + 要約）に従う
+- 累積コストを意識: 深掘り 1 件あたり comprehensive 章 1 つ分のコスト。ユーザーに「現在 N 件深掘り完了、累積コスト ~$X」を定期的に示す
+
+---
+
+## Question Bank の運用
+
+### データ構造
+
+`.cc-rsg/questions.json`に蓄積される各疑問エントリは以下のフィールドを持つ。
 
 ```json
 {
   "id": "Q-042",
   "generated_at_phase": "investigation",
   "category": "business_rule",
-  "body": "Is the 3-retry of this payment process driven by a technical constraint or a business requirement?",
+  "body": "この決済処理が3回リトライする理由は技術的制約か業務要件か",
   "evidence": {
     "file": "src/payment/PaymentRetryHandler.php",
     "lines": "45-58",
@@ -1125,25 +1125,25 @@ Each entry in `.cc-rsg/questions.json` has the following fields:
 }
 ```
 
-### 7 standard categories
+### 7標準カテゴリ
 
-1. **business_rule**: business rules
-2. **architecture_decision**: architecture decisions
-3. **data_model_intent**: data-model intent
-4. **external_integration**: external-system integration
-5. **naming_history**: naming and historical context
-6. **operational_requirement**: operational requirements
-7. **security_compliance**: security / compliance
+1. **business_rule**: 業務ルール
+2. **architecture_decision**: アーキテクチャ判断
+3. **data_model_intent**: データモデル意図
+4. **external_integration**: 外部システム連携
+5. **naming_history**: 命名・歴史的経緯
+6. **operational_requirement**: 運用要件
+7. **security_compliance**: セキュリティ・コンプライアンス
 
-Users may add custom categories as needed (v1 expects manual JSON editing; UI is a future extension).
+利用者は必要に応じてカスタムカテゴリを追加できる(初版では手動でJSONを編集する想定。UIは将来拡張)。
 
-### Severity levels
+### 深刻度レベル
 
-- **critical**: cannot write the chapter without resolving this. The sub-agent leaves the section blank (`[BLOCKED]`).
-- **important**: can be written with inference but confidence is low. Leave a `[CONFIDENCE: LOW]` marker.
-- **nice-to-have**: a question about fine detail. Write with inference and lightly confirm in Phase 5.
+- **critical**: この疑問が解消されないと章が書けない。サブエージェントは当該節を空欄(`[BLOCKED]`)で残す。
+- **important**: 推測で書けるが、確度が低い。`[CONFIDENCE: LOW]`マーカーを残す。
+- **nice-to-have**: 細部の精緻化に関わる疑問。推測で書き、Phase 5で軽く確認する。
 
-### Status transitions
+### ステータス遷移
 
 ```
 open → asked → answered
@@ -1153,73 +1153,73 @@ open → asked → answered
 
 ---
 
-## Sub-agent behaviour
+## サブエージェントの動作
 
-### Sub-agent prompt template (skeleton)
+### サブエージェントへのプロンプトテンプレート(スケルトン)
 
-The prompt skeleton handed to the Task tool in Phase 3. The complete version lives in `references/subagent-prompt.md`.
+Phase 3 で Task ツールに渡すプロンプトの骨組みです。完全版は `references/subagent-prompt.md` を参照してください。
 
 ```
-You are an investigation agent in charge of a specific chapter.
+あなたは仕様書の特定章を担当する調査エージェントです。
 
-[Goal definition (excerpt from goal.json)]
-- Output language: {output_language}  ("en" or "ja")
-- Primary reader: {primary_reader}
-- Granularity: {granularity}
-- Perspectives: {perspectives}
+[ゴール定義(goal.jsonから抜粋)]
+- 出力言語 / Output language: {output_language}  ("en" または "ja")
+- 主たる読者: {primary_reader}
+- 粒度希望: {granularity}
+- 重視観点: {perspectives}
 
-[Output-language handling]
-- The chapter body, headings, prose explanations, annotations on uncertainty markers, and the chapter-end detail-question list are ALL rendered in {output_language}.
-- Machine-readable elements — file names (ASCII slug), `[REF: file:lines]`, `[CONFIDENCE: HIGH|MED|LOW]`, `[ASK SME]`, `[ASSUMED: ...]`, `[BLOCKED: see Q-XXX]`, IDs (`Q-XXX` / `INV-XXX`) — stay English regardless of {output_language}.
-- Even when the reference assets (`templates/*.md`, `references/*.md`) are written in Japanese, when {output_language} == "en" you must dynamically translate the chapter heading examples and body samples into semantically equivalent English before writing the chapter body.
+[出力言語の取り扱い]
+- 章本文、見出し、本文中の説明、不確実性マーカーの注釈テキスト、章末尾の詳細疑問リスト本文は すべて {output_language} で記述する。
+- 機械可読要素 — ファイル名(ASCII slug)、`[REF: file:lines]`、`[CONFIDENCE: HIGH|MED|LOW]`、`[ASK SME]`、`[ASSUMED: ...]`、`[BLOCKED: see Q-XXX]`、ID(`Q-XXX` / `INV-XXX`) — は言語非依存のまま英語固定。
+- 参照資料(`templates/*.md`、`references/*.md`)が日本語で記述されている場合でも、{output_language} == "en" であれば章見出し例・本文サンプル等を意味的に等価な英語に翻訳した上で章本文を生成する。
 
-[Assigned chapter]
-- Chapter title: {chapter_title}
-- Inventory items to cover: {inventory_ids}
-- Template definition (the structure of this chapter): {template_section}
+[担当章]
+- 章タイトル: {chapter_title}
+- 章で扱うべきインベントリ項目: {inventory_ids}
+- テンプレート定義(該当章の構造): {template_section}
 
-[Working instructions]
-1. Carefully read the source code corresponding to the assigned inventory items.
-2. Write the chapter body.
-3. For every statement, attach a `[REF: file:lines]` citation with precise line ranges.
-4. Do not hide uncertainty; use the following markers:
+[作業指示]
+1. 担当インベントリ項目に対応するソースコードを精読する。
+2. 章本文を生成する。
+3. 各記述には [REF: file:lines] 形式で行番号付き参照を付ける。
+4. 不確実性は隠蔽せず、以下マーカーを使用する。
    - [CONFIDENCE: HIGH | MED | LOW]
    - [ASK SME]
-   - [ASSUMED: <inference>; basis: <evidence>]
-   - [BLOCKED: section left empty because of a critical question]
-5. At the end of the chapter, append a "detail questions raised in this chapter" list.
+   - [ASSUMED: 推測内容; 根拠: ...]
+   - [BLOCKED: criticalな疑問のため空欄]
+5. 章末尾に「この章で発生した詳細疑問」リストを付与する。
 
-[Constraints]
-- Never conflate inference with fact.
-- Do not write detail beyond the goal granularity.
-- When a critical question is hit, leave the section as [BLOCKED] and report completion.
+[制約]
+- 推測と事実を混同しない。
+- ゴール定義の粒度を超えた詳細記述はしない。
+- criticalな疑問にぶつかった場合は当該節を [BLOCKED] として残し完了報告する。
 
-[Output format]
-{See references/subagent-prompt.md for details}
+[出力フォーマット]
+{詳細は references/subagent-prompt.md を参照}
 ```
 
-### Sub-agent decision logic
+### サブエージェントの判断ロジック
 
-When a question is encountered, the sub-agent follows this pseudocode:
+疑問にぶつかった際、サブエージェントは以下の擬似コードで動作する。
 
 ```
-if question.severity == "critical":
-    leave the section as [BLOCKED: see Q-XXX]
-    register the question in the Question Bank
-    finish the rest of the chapter as much as possible
-    report completion
+if 疑問のseverity == "critical":
+    当該節を [BLOCKED: see Q-XXX] として残す
+    Question Bankに登録
+    章の他の節は可能な限り完成させる
+    完了報告
 else:
-    leave a [CONFIDENCE: LOW; ASSUMED: <inference>] marker
-    inferred best-effort completion of the chapter
-    register the question in the Question Bank
-    report completion
+    [CONFIDENCE: LOW; ASSUMED: 推測内容] マーカーを残す
+    推測でベストエフォートで章を完成
+    Question Bankに登録
+    完了報告
 ```
 
 ---
 
-## State management and resume
+## 状態管理と再開
 
-### Schema of `state.json`
+### 状態ファイル `state.json` の構造
 
 ```json
 {
@@ -1240,11 +1240,11 @@ else:
 }
 ```
 
-### Resume behaviour
+### 再開時の動作
 
-When the skill detects an existing `.cc-rsg/state.json` at startup, present the situation in the resume message and confirm the user's intent. If `.cc-rsg/goal.json` is readable, the resume message is rendered in its `output_language`. Only when `goal.json` itself is missing (so the language is unknown) the bilingual format (English first, then Japanese) is used — identical in shape to Phase 0 Step 3 — to prompt the language selection again.
+スキル起動時に既存の`.cc-rsg/state.json`を検出した場合、以下メッセージで利用者に状況を報告し意図確認する。なお、`.cc-rsg/goal.json` が読み込めればその `output_language` でメッセージを出力する。`goal.json` 自体が欠落しているなど言語不明の場合のみ、Phase 0 手順3と同じくバイリンガル(英語/日本語併記)で表示してから言語選択を促す。
 
-**Resume-message template (English version, when `output_language: "en"`)**:
+**英語の再開メッセージのテンプレート（`output_language: "en"` の場合）**
 
 ```
 A previous cc-rsg session is in progress. The current state is:
@@ -1261,12 +1261,12 @@ What would you like to do?
 (D) Show detailed state, then decide
 ```
 
-**Resume-message template (Japanese version, when `output_language: "ja"`)**:
+**日本語の再開メッセージのテンプレート（`output_language: "ja"` の場合）**
 
 ```
 前回のセッションで cc-rsg を実行しています。状況は以下の通りです。
 
-- 現在のフェーズ: Phase 3 (Investigate)
+- 現在のフェーズ: Phase 3（コードの調査と章の執筆）
 - 進捗: 12サブタスク中8件完了、2件は critical な疑問により BLOCKED 状態
 - Question Bank: 未解決疑問 23件(うち critical: 2件)
 - 最終更新: 2026-05-01 14:32
@@ -1278,46 +1278,46 @@ What would you like to do?
 (D) 状況を詳細表示してから判断する
 ```
 
-Per-phase resume message details will be moved into a separate doc in a follow-up.
+各Phaseごとの再開メッセージ詳細は段階2で別ドキュメント化する。
 
 ---
 
-## Reference docs and templates
+## 参照ドキュメントとテンプレート
 
-The skill depends on the following reference docs and templates. They live under `references/` and `templates/` next to this file.
+このスキルは以下の参照ドキュメントとテンプレートに依存する。実体は段階2で作成される。
 
-### Under `references/`
+### `references/`配下
 
-- `references/inventory-units.md`: per-language / per-framework inventory unit definitions (PHP, COBOL, Python, Java, JavaScript/TypeScript, C#, etc.)
-- `references/template-catalog.md`: template selection guide
-- `references/question-categories.md`: 7-standard-category details and how to add custom categories to the Question Bank
-- `references/verification-checklists.md`: verification checklists used in Phase 4
-- `references/subagent-prompt.md`: the complete sub-agent prompt used in Phase 3
-- `references/outline-tables.md`: per-language overview-table catalogue for outline mode
+- `references/inventory-units.md` は言語・フレームワーク別のインベントリ単位の定義です（PHP、COBOL、Python、Java、JavaScript／TypeScript、C# など）。
+- `references/template-catalog.md` はテンプレートの選定ガイドです。
+- `references/question-categories.md` には質問バンクの標準 7 カテゴリの詳細と、カスタムカテゴリの追加方法があります。
+- `references/verification-checklists.md` は Phase 4 で使う検証チェックリストです。
+- `references/subagent-prompt.md` は Phase 3 で使うサブエージェント用プロンプトの完全版です。
+- `references/outline-tables.md` はアウトラインモードで使う言語別の概要表の一覧です。
 
-### Under `templates/`
+### `templates/`配下
 
-- `templates/web-app.md`: web-application spec template
-- `templates/batch-system.md`: batch-system spec template
-- `templates/api-service.md`: API-service spec template
-- `templates/library-sdk.md`: library / SDK spec template
+- `templates/web-app.md`: Webアプリケーション仕様書テンプレート
+- `templates/batch-system.md`: バッチ処理システム仕様書テンプレート
+- `templates/api-service.md`: APIサービス仕様書テンプレート
+- `templates/library-sdk.md`: ライブラリ/SDK仕様書テンプレート
 
-### Under `scripts/`
+### `scripts/`配下
 
-- `scripts/source-map.py`: scans the target codebase for source units and produces `source-map.json`
-- `scripts/build-trace.py`: resolves `[REF:]` markers in drafts against source-map.json into `trace.json`
-- `scripts/build-traceability.py`: renders human-readable `traceability.md` from `trace.json`
-- `scripts/coverage-check.py`: verifies inventory coverage, draft quality, MECE, etc. (Phase 4)
+- `scripts/source-map.py` は対象コードベースからソース単位を抽出し、`source-map.json` を生成します。
+- `scripts/build-trace.py` は下書きの `[REF:]` マーカーを `source-map.json` と突き合わせ、`trace.json` に記録します。
+- `scripts/build-traceability.py` は `trace.json` を読みやすい `traceability.md` に変換します。
+- `scripts/coverage-check.py` は網羅率、下書きの品質、MECE などを検証します（Phase 4）。
 
 ---
 
-## File layout
+## ファイルレイアウト
 
-### The skill bundle (when distributed)
+### スキル本体(配布時)
 
 ```
 .claude/skills/cc-rsg/
-├── SKILL.md                          (this file)
+├── SKILL.md                          （このファイル）
 ├── agents/
 │   └── chapter-investigator.md
 ├── references/
@@ -1339,24 +1339,24 @@ The skill depends on the following reference docs and templates. They live under
     └── coverage-check.py
 ```
 
-### Working directory on the consumer project
+### 利用プロジェクト側の作業ディレクトリ
 
 ```
 .cc-rsg/
-├── state.json          (current phase and progress)
-├── goal.json           (Phase 0 answers)
-├── recon-report.md     (Phase 1 reconnaissance output)
-├── inventory.json      (all inventory items)
-├── wbs.json            (Phase 2 work decomposition)
+├── state.json          (現在のフェーズと進捗)
+├── goal.json           (Phase 0の回答)
+├── recon-report.md     (Phase 1の偵察結果)
+├── inventory.json      (全インベントリ項目)
+├── wbs.json            (Phase 2の作業分解)
 ├── questions.json      (Question Bank)
-├── drafts/             (per-chapter draft Markdown; file names follow the ASCII slug convention)
-│   ├── 00-metadata.md      # created empty in Phase 2, filled in Phase 6
+├── drafts/             (各章のドラフトMarkdown、ファイル名は ASCII slug 規約)
+│   ├── 00-metadata.md      # Phase 2 で空生成、Phase 6 で充填
 │   ├── 01-overview.md
 │   ├── 02-architecture.md
 │   ├── ...
-│   ├── 99-unresolved.md    # created empty in Phase 2, filled in Phase 6
-│   └── traceability.md     # created empty in Phase 2, filled in Phase 6
-└── final/              (final deliverable; same file names as drafts)
+│   ├── 99-unresolved.md    # Phase 2 で空生成、Phase 6 で充填
+│   └── traceability.md     # Phase 2 で空生成、Phase 6 で充填
+└── final/              (最終成果物、drafts と同じファイル名)
     ├── 00-metadata.md
     ├── 01-overview.md
     ├── ...
@@ -1367,66 +1367,66 @@ The skill depends on the following reference docs and templates. They live under
 
 ---
 
-## Key implementation principles
+## 実装上の重要原則
 
-### Honesty above polish
-A polished, finished-looking spec is less valuable than an honest spec whose gaps are visible. Clearly separate what Claude inferred from what the code unambiguously says, and surface `abandoned` questions as "unresolved items".
+### 正直さを最優先とする
+綺麗で完成度の高い仕様書よりも、正直で穴が見えている仕様書のほうが実務的価値が高い。Claudeが推測した部分とコードから確実に言える部分を明確に区別し、`abandoned`疑問は「未確定事項」として明示する。
 
-### Guarantee traceability
-Every statement must be traceable to a specific source-code location with a line range. This inherits the KDM (Knowledge Discovery Metamodel) "Source package" idea and is a hard requirement for a spec that maintenance developers can audit later.
+### トレーサビリティを担保する
+各記述がソースコードのどの位置に由来するかを必ず行番号付きで追跡可能にする。これはKDM(Knowledge Discovery Metamodel)のSourceパッケージ思想を継承するものであり、メンテナンス担当者が後から検証できる仕様書の必須要件である。
 
-### Respect progressive refinement
-Do not aim for a perfect spec on the first pass. Phase 1 → overall picture; Phase 2 → skeleton; Phase 3 → chapter drafts; Phase 5 → refinement. Insert a user review at each phase.
+### 段階的詳細化を尊重する
+最初から完璧な仕様書を狙わない。Phase 1で全体像、Phase 2で骨格、Phase 3で章ドラフト、Phase 5で精緻化、と段階を踏む。各段階で利用者レビューを挟む。
 
-### Guarantee resumability
-For long-running analysis sessions, record progress / established facts / unresolved questions on the file system so the work can be paused and resumed at any time (inheriting the `.reversa/state.json` idea).
-
----
-
-## Known issues and mitigations
-
-### Phase 1 reconnaissance does not finish because the codebase is too large
-- Explicitly narrow the scope (a specific module inside a monorepo, etc.).
-- Consider adding a "target scope" question to the 5 goal-definition questions in Phase 0.
-
-### Sub-agent context explodes during parallel investigation
-- Keep "1 sub-agent = 1 chapter" as the principle; subdivide chapters further to keep individual contexts small.
-- Pass only the relevant excerpts of `goal.json` and `inventory.json`; do not pass unrelated files.
-
-### The Question Bank grows unmanageable, breaking the dialogue
-- Use Phase 4 normalisation to merge duplicates.
-- Filter by severity; talk through `critical` items first.
-
-### The user cannot spare time for the reviews
-- Design the per-phase reviews as "approve to move on".
-- Allow postponing detailed review until the final deliverable in Phase 6, and reviewing the whole thing in one batch.
+### 再開可能性を保証する
+長時間にわたる解析セッションで進捗・既知の事実・未解決の疑問をファイルシステムに記録し、いつでも中断・再開できるようにする。Reversaの`.reversa/state.json`思想を継承する。
 
 ---
 
-## Versioning and changelog
+## 想定されるトラブルとその対処
 
-- v0.6.0 (2026-06-29): external-report fixes to the deterministic pipeline.
-  - **Phase 0 bundle staging**: Phase 0 Step 2 now stages the skill bundle into `.cc-rsg/skill/` (`cp -r <skill_dir>/{scripts,references,templates,agents} .cc-rsg/skill/`). The helper scripts/references are invoked through `.cc-rsg/skill/...` paths throughout this document but nothing previously created that directory, so the first script call of each phase failed with "No such file or directory".
-  - **`[REF:]` placeholder consistency**: the citation placeholders in Phase 3 STEP B and the sub-agent prompt template used `<Lstart>` / `Lstart-Lend`, contradicting the strict-format rule that forbids a leading `L`. An agent following the placeholder literally wrote `[REF: file:L42-56]`, which `REF_RE` rejects, silently collapsing MECE coverage to 0. Placeholders are now bare-digit `<start>` / `start-end` (the parser stays strict).
-  - **`coverage-check.py` Sources Read counter**: a single blank line between the `## Sources Read` heading and its bullet list no longer terminates the section. Standard Markdown puts a blank line there, which previously zeroed `sources_read_count` for every well-formatted chapter; the section now ends only at the next heading.
-  - **`source-map.py` Ruby methods**: `RUBY_DEF_RE` is now applied in the Ruby extraction branch, emitting top-level `def`s as `ruby_function` units (mirroring how `PY_DEF_RE` emits top-level Python `def`s). Ruby inventories were previously class/module-only.
-- v0.5.0 (2026-06-15): intent-vs-delivery enforcement + post-pilot quality hardening.
-  - **Mermaid styling contract**: every Mermaid diagram in `drafts/` / `final/` is structure-only (no per-node fill, no hex colours, no `style ... fill:`). The rendering host supplies a theme-aware palette so dark/light/auto themes look consistent.
-  - **`user_custom_deliverables` enforcement**: Phase 0 extracts `*.md` filename mentions from `free_text_notes` and persists them as `goal.json.user_custom_deliverables`. Phase 2 adds those files to `wbs.json.chapters[]` with `kind: "user_custom"` under a relaxed naming regex. Phase 6 audits that every one of them exists in `final/` with a non-empty body (≥ 10 lines outside code fences). `coverage-check.py` check 12 enforces this.
-  - **Strict `[REF: path:line]` / `[REF: path:start-end]` format**: forbidden variants (`(lines X-Y)`, `<!-- file lines a-b -->`, `[REF: ... L1-L138]`, `[REF: file, lines 1-138]`, `[REF: file]` with no lines, etc.) enumerated explicitly so downstream parsers can rely on the shape.
-  - **Phase 5 skip prevention**: refusing `complete` when `status: open` ratio ≥ 20%, no `AskUserQuestion` call was made, or zero `answer` fields are populated.
-  - **Phase 3 progression gate**: every chapter in `wbs.json.chapters[]` (standard, reserved, AND user_custom) must have a non-empty body (≥ 10 non-blank lines) before Phase 3 can be marked complete.
-  - **Question-text quality contract**: no `\uXXXX` JSON escapes in AskUserQuestion text, kanji confusion-pair self-check (`妥/妊`, `暑/署`, `復/複`, ...).
-  - **Optional `variants/B/`** for Context Optimization mode B (per-chapter Task delegation with manifest relay) — opt-in via `goal.json.context_optimization_mode = "B"`.
-  - **`coverage-check.py`** dynamic NAMING_EXEMPT to exempt user-custom file names from the chapter-naming regex.
-- v0.4.1 (2026-06-11): minor consistency pass — neutralised runtime-specific phrasing in SKILL.md and outline-tables.md.
-- v0.4.0 (2026-06-09): English-base migration of the entire skill bundle (SKILL.md, `agents/`, `variants/`, `templates/`, `references/`, `scripts/`). `goal.json.output_language` defaults to `"en"`; Phase 0 Step 3 prompts the user bilingually.
-- v0.3.0 (2026-06-08): Depth modes (`comprehensive` / `outline` / `interactive`). Outline mode generates Layer 1 + Layer 2 overview chapters with confidence labels (🟢 / 🟡 / 🔴). New `references/outline-tables.md` covering 6 stacks.
-- v0.2.0 (2026-06-06): per-chapter sub-agent delegation, Phase 4 loopback verification, granularity rules, Rails catalog in `references/inventory-units.md`, output-language selection.
-- v0.1.0 (2026-05-01): initial draft. Defines the Phase 0-6 state machine, Question Bank, sub-agent behaviour, and file layout.
+### コードベースが大きすぎてPhase 1偵察が完了しない
+- 対象範囲を明示的に絞る(モノリポの特定モジュール等)。
+- Phase 0のゴール定義5問で「対象範囲」も追加で確認する運用を検討。
+
+### サブエージェント並列実行で context が肥大化する
+- 1サブエージェント=1章を原則とし、章をさらに細分化することで個々のcontextを小さく保つ。
+- 共通参照(`goal.json`, `inventory.json`の関連抜粋)のみ渡し、無関係なファイルは渡さない。
+
+### Question Bankが膨大になり対話が破綻する
+- Phase 4の正規化で重複疑問をマージする。
+- 深刻度フィルタを使い、まず critical のみ対話する。
+
+### 利用者がレビューに時間を割けない
+- 各Phase完了時のレビューは「承認するだけで進む」設計とする。
+- 詳細レビューを後回しにしてPhase 6まで進め、最終成果物に対して一括レビューする運用も許容する。
 
 ---
 
-## License and distribution
+## バージョンと変更履歴
 
-MIT License. Designed to be released as open source.
+- v0.6.0（2026-06-29）。外部からの報告に基づき、自動処理パイプラインを修正。
+  - **Phase 0 でのスキル一式の配置**。Phase 0 の手順 2 に `.cc-rsg/skill/` へのコピー（`cp -r <skill_dir>/{scripts,references,templates,agents} .cc-rsg/skill/`）を追加。文書全体で `.cc-rsg/skill/...` を通じて補助スクリプトや参照資料を使っていたが、ディレクトリの作成手順がなかったため各フェーズの初回スクリプト実行が「No such file or directory」で失敗していた。
+  - **`[REF:]` のプレースホルダーの統一**。Phase 3 の STEP B とサブエージェント用プロンプトの `<Lstart>`／`Lstart-Lend` は、先頭の `L` を禁じる書式と矛盾していた。そのとおりに書かれた `[REF: file:L42-56]` を `REF_RE` が拒否し、MECE の網羅率が通知なく 0 になっていた。プレースホルダーを数字のみの `<start>`／`start-end` に揃え、パーサーの厳格さは維持した。
+  - **`coverage-check.py` の Sources Read の件数集計**。`## Sources Read` と箇条書きの間に空行が 1 行あっても、節の終わりと見なさないよう修正。従来は標準的な Markdown の書式で空行を挟むと `sources_read_count` が 0 になっていた。節は次の見出しで終了する。
+  - **`source-map.py` の Ruby メソッド抽出**。Ruby の抽出処理で `RUBY_DEF_RE` を使用し、トップレベルの `def` を `ruby_function` として出力するように変更。Python の `PY_DEF_RE` と同様の処理で、従来はクラスとモジュールのみを抽出していた。
+- v0.5.0（2026-06-15）。依頼と納品内容の照合を必須化し、試行後の品質基準を強化。
+  - **Mermaid のスタイル規約**。`drafts/` と `final/` の図は構造のみを記述し、ノードの塗りつぶし、16 進数の色指定、`style ... fill:` を禁止。描画ホストがテーマに応じた配色を供給し、ダーク／ライト／自動の見た目を統一する。
+  - **`user_custom_deliverables` の必須化**。Phase 0 で `free_text_notes` にある `*.md` のファイル名を抽出し、`goal.json.user_custom_deliverables` に保存。Phase 2 では緩和した命名規則で `wbs.json.chapters[]` に `kind: "user_custom"` として追加。Phase 6 では `final/` に本文がある状態（コードフェンス外に 10 行以上）で全件揃っていることを `coverage-check.py` のチェック 12 で検証する。
+  - **`[REF: path:line]`／`[REF: path:start-end]` の厳格化**。後続のパーサーが形式を確実に扱えるよう、`(lines X-Y)`、`<!-- file lines a-b -->`、`[REF: ... L1-L138]`、`[REF: file, lines 1-138]`、行指定のない `[REF: file]` などを禁止形式として明記。
+  - **Phase 5 の省略防止**。`status: open` が 20% 以上、`AskUserQuestion` の呼び出しが 0 件、または `answer` が入力された質問が 0 件なら、`complete` への移行を拒否する。
+  - **Phase 3 の完了条件**。`wbs.json.chapters[]` の標準章、予約章、利用者指定の章すべてに、空行を除いて 10 行以上の本文が必要。
+  - **質問文の品質要件**。AskUserQuestion の文面で `\uXXXX` による JSON エスケープを禁止し、誤りやすい漢字の組（`妥/妊`、`暑/署`、`復/複` など）を確認する。
+  - **任意の `variants/B/`**。コンテキスト最適化モード B で章ごとの Task 委任とマニフェストへの引き継ぎを行う。`goal.json.context_optimization_mode = "B"` で有効化。
+  - **`coverage-check.py`** の `NAMING_EXEMPT` を動的に設定し、利用者指定のファイル名を標準章の命名用正規表現の対象から除外。
+- v0.4.1（2026-06-11）。SKILL.md と outline-tables.md で、特定の実行環境に依存する表現を調整。
+- v0.4.0（2026-06-09）。上流のスキル一式（SKILL.md、`agents/`、`variants/`、`templates/`、`references/`、`scripts/`）の原文を英語に移行。`goal.json.output_language` は既定で `"en"`。Phase 0 の手順 3 で利用者に 2 言語で尋ねる。
+- v0.3.0（2026-06-08）。調査の深さに応じたモード（`comprehensive`／`outline`／`interactive`）を追加。アウトラインモードは Layer 1 と Layer 2 の概要章に信頼度ラベル（🟢／🟡／🔴）を付ける。6 種類の技術構成を扱う `references/outline-tables.md` を追加。
+- v0.2.0（2026-06-06）。章単位のサブエージェント委任、Phase 4 の検証と差し戻し、粒度のルール、`references/inventory-units.md` の Rails 一覧、出力言語の選択を追加。
+- v0.1.0（2026-05-01）。初版。Phase 0～6 の状態遷移、質問バンク、サブエージェントの動作、ファイル構成を定義。
+
+---
+
+## ライセンスと公開
+
+MIT ライセンス。オープンソース公開を想定して設計されています。

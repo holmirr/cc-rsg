@@ -1,52 +1,35 @@
-# variants/B/ — Context Optimization mode B
+# variants/B/ — コンテキスト最適化モード B
 
-This directory holds an **alternative execution mode** for cc-rsg in which
-the main agent delegates each chapter to an isolated `chapter-investigator`
-sub-agent via Claude Code's Task tool, instead of writing the chapter body
-itself.
+このディレクトリには、cc-rsg の別の実行モードを定義するファイルがあります。モード B では、メインエージェントが Claude Code の Task ツールを使い、各章の執筆を独立した `chapter-investigator` サブエージェントに委任します。
 
-## When to use mode B
+## モード B を使う場面
 
-- **Large codebases** where the conversation context would otherwise
-  exceed the model's window if all chapter bodies accumulate in main
-- Cases where each chapter benefits from a fresh, isolated reasoning
-  context (no cross-chapter contamination)
+- **大規模なコードベース**を扱い、すべての章本文をメインエージェントの会話に入れると、モデルのコンテキスト上限を超える場合。
+- 他の章の情報が混ざらないよう、章ごとに独立したコンテキストでの推論が有効な場合。
 
-The default (top-level `SKILL.md`) mode A is "main agent writes each
-chapter itself in-line during Phase 3 STEP F". Mode B is opt-in.
+最上位の `SKILL.md` で定義する既定のモード A では、Phase 3 の STEP F でメインエージェントが各章を直接執筆します。モード B は明示的に選択すると有効になります。
 
-## What's here
+## ファイル一覧
 
-| File | Purpose |
+| ファイル | 用途 |
 |---|---|
-| `SKILL.phase3-stepG.md` | Overrides Phase 3 STEP G to add Task-based per-chapter delegation, manifest relay, and the mode B return-value contract |
-| `chapter-investigator.md` | A mode-B variant of the standard `chapter-investigator` sub-agent: the return value carries only the chapter path + a short summary (no body), keeping the main agent's context lean |
+| `SKILL.phase3-stepG.md` | Phase 3 の STEP G を上書きし、Task による章単位の委任、マニフェストへの引き継ぎ、モード B の戻り値の規約を追加します。 |
+| `chapter-investigator.md` | 標準の `chapter-investigator` をモード B 向けに変更したものです。章のパスと短い要約だけを返して、メインエージェントのコンテキストを節約します。 |
 
-## How to activate
+## 有効化の手順
 
-1. In Phase 0, when persisting `goal.json`, add a top-level field:
+1. Phase 0 で `goal.json` を保存する際、トップレベルに次のフィールドを追加します。
 
    ```json
    { "...": "...", "context_optimization_mode": "B" }
    ```
 
-2. From Phase 3 onwards, the main agent reads
-   `variants/B/SKILL.phase3-stepG.md` for STEP G semantics and delegates
-   chapter authoring via the Task tool with `subagent_type =
-   "chapter-investigator"` configured against
-   `variants/B/chapter-investigator.md`.
+2. Phase 3 以降、メインエージェントは `variants/B/SKILL.phase3-stepG.md` で STEP G の手順を確認します。Task ツールでは `variants/B/chapter-investigator.md` を使うように設定し、`subagent_type = "chapter-investigator"` を指定して章の執筆を委任します。
 
-Mode B is **not** required for normal cc-rsg use; treat this directory as
-a reference variant.
+通常の cc-rsg の実行にはモード B の設定は不要です。このディレクトリは別の実行方法を参照するために使います。
 
-## Runtime notes
+## 実行環境での注意事項
 
-- The Task tool dispatches each sub-agent in an isolated context. Token
-  usage is 5–10× higher than mode A because the prompt cache is not
-  shared across sub-agents.
-- Hosts integrating cc-rsg into a non-Claude-Code runtime should ensure
-  their equivalent of the Task tool genuinely produces isolated contexts;
-  in-process execution defeats the purpose of mode B.
-- When chapter delegation is not desired or the Task tool is unavailable,
-  fall back to mode A (the top-level `SKILL.md`) — there is no setup
-  required to do so.
+- Task ツールはサブエージェントを独立したコンテキストで起動します。サブエージェント間でプロンプトキャッシュを共有しないため、トークン使用量はモード A の 5～10 倍になります。
+- Claude Code 以外に cc-rsg を組み込むホストでは、Task 相当のツールが実際に独立したコンテキストを用意することを確認します。メインエージェント内で処理すると、モード B の目的を満たせません。
+- 委任を希望しない場合や Task ツールを利用できない場合は、最上位の `SKILL.md` に定義されたモード A に切り替えます。追加設定は不要です。

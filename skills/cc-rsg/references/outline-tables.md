@@ -1,143 +1,144 @@
-# Outline-mode "overview table" mapping per language
+# アウトラインモードの言語別概要表
 
-A catalogue of Layer 1 (always-fully-enumerated tables) used by cc-rsg's **outline mode**. For each language / framework, this document defines which abstractions to list as tables and which ripgrep patterns enumerate them exhaustively.
+cc-rsg の **outline モード**で生成する Layer 1（必ず全列挙される表）の定義集。
+言語・フレームワークごとに「どの抽象を表として並べるか」「どの ripgrep パターンで全列挙するか」を定義する。
 
-## Common policy
+## 共通方針
 
-### 5 universal tables generated for every language
+### 全言語で生成する 5 種類の表（普遍的抽象）
 
-| Table | What goes in it | Language-independent meaning |
+| 表名 | 何を載せるか | 言語非依存の意味 |
 |---|---|---|
-| **Modules** | Top-level responsibility partitions | Directories / packages |
-| **Entities** | Types that represent "things" | Model / struct / type / class / interface |
-| **Actions** | Boundaries that produce "behaviour" | Controllers / handlers / view functions / endpoints |
-| **Data** | Persisted schema | DB schema / migrations / collections |
-| **Dependencies** | External dependencies | Gems / pip / npm / inter-service integration |
+| **Modules** | トップレベルの責務区分 | ディレクトリ / パッケージ |
+| **Entities** | 「もの」を表す型 | model / struct / type / class / interface |
+| **Actions** | 「振る舞い」を起こす境界 | controller / handler / view function / endpoint |
+| **Data** | 永続化スキーマ | DB schema / migrations / collections |
+| **Dependencies** | 外部依存 | gem / pip / npm / マイクロサービス連携 |
 
-These 5 tables exist as **abstractions in every language and framework** and form the backbone of the outline-mode spec.
+これら 5 種類は**どの言語・フレームワークでも必ず存在する抽象**で、outline 仕様書の骨格になる。
 
-### Confidence labels are mandatory (per table cell)
+### 信頼度ラベル（必須）（各表セル単位）
 
-| Marker | Meaning | Grounding evidence |
+| マーカー | 意味 | 根拠 |
 |---|---|---|
-| 🟢 **VERIFIED** | Confirmed the real code by reading it with the Read tool | The file appears in the read history |
-| 🟡 **INFERRED** | **Mechanically extracted** via ripgrep / imports / naming convention | The `rg` hit line can be cited as `[REF: path:Lstart-Lend]` |
-| 🔴 **ASSUMED** | Inferred from framework "typical behaviour" (code unread) | Needs SME confirmation; pair with `[ASK SME]` marker |
+| 🟢 **VERIFIED** | Read ツールで実際のコードを読んで確認した | 読み取り履歴に該当ファイルがある |
+| 🟡 **INFERRED** | ripgrep / import / 命名規則からの**機械抽出**で確認 | `rg` ヒット行を `[REF: path:Lstart-Lend]` で示せる |
+| 🔴 **ASSUMED** | フレームワーク典型挙動からの推測（コード未確認） | 要 SME 確認、`[ASK SME]` マーカー併記 |
 
-**🟢 and 🟡 are source-derived (trustworthy). 🔴 is from the agent's knowledge base only (needs confirmation).**
+**🟢 と 🟡 はソース由来（信頼できる）。🔴 は agent の知識ベースのみ（要確認）**。
 
-### MECE-verification criteria (outline mode)
+### MECE 検査基準（outline モード）
 
-`scripts/coverage-check.py` mechanically checks:
+`scripts/coverage-check.py` が以下を機械チェック:
 
-1. **Full file enumeration**: every source file in the file tree appears **exactly once** in some row / cell / section of some table.
-2. **VERIFIED ratio**: the percentage of entity rows with a 🟢 label (displayed as a KPI).
-3. **🔴 ASSUMED ratio**: warning if it exceeds 60%.
+1. **全ファイル列挙**: ファイルツリー上の全ソースファイルが、いずれかの表の行 / 表セル / セクションに**必ず 1 回**出現
+2. **VERIFIED 比率**: 全 entity 行のうち 🟢 ラベルが付いた割合（KPI として表示）
+3. **🔴 ASSUMED 比率**: 60% を超えたら警告
 
 ---
 
 ## Ruby / Rails
 
-### Modules table
+### モジュール一覧表
 
-| Directory | Role | How to confirm |
+| ディレクトリ | 役割 | 確認方法 |
 |---|---|---|
-| `app/models/` | ActiveRecord models | `glob 'app/models/**/*.rb'` |
-| `app/controllers/` | Controllers | `glob 'app/controllers/**/*.rb'` |
-| `app/views/` | Templates | `glob 'app/views/**/*'` |
-| `app/helpers/` | View helpers | `glob 'app/helpers/**/*.rb'` |
-| `app/jobs/` | Background jobs | `glob 'app/jobs/**/*.rb'` |
-| `app/mailers/` | Mailers | `glob 'app/mailers/**/*.rb'` |
-| `lib/` | Project-specific library code | `glob 'lib/**/*.rb'` |
-| `config/` | Configuration | `glob 'config/**/*.{rb,yml}'` |
-| `db/migrate/` | Migrations | `glob 'db/migrate/*.rb'` |
-| `plugins/` or `engines/` | Plugins / engines | `glob 'plugins/**/*' or 'engines/**/*'` |
+| `app/models/` | ActiveRecord モデル | `glob 'app/models/**/*.rb'` |
+| `app/controllers/` | コントローラ | `glob 'app/controllers/**/*.rb'` |
+| `app/views/` | テンプレート | `glob 'app/views/**/*'` |
+| `app/helpers/` | ビューヘルパー | `glob 'app/helpers/**/*.rb'` |
+| `app/jobs/` | バックグラウンドジョブ | `glob 'app/jobs/**/*.rb'` |
+| `app/mailers/` | メーラー | `glob 'app/mailers/**/*.rb'` |
+| `lib/` | プロジェクト固有ライブラリ | `glob 'lib/**/*.rb'` |
+| `config/` | 設定 | `glob 'config/**/*.{rb,yml}'` |
+| `db/migrate/` | マイグレーション | `glob 'db/migrate/*.rb'` |
+| `plugins/` または `engines/` | プラグイン / エンジン | `glob 'plugins/**/*' or 'engines/**/*'` |
 
-### Entities table (Models)
+### エンティティ一覧表（モデル）
 
-Extraction pattern:
+抽出パターン:
 ```
 rg "^class (\w+)" --type ruby app/models/ -o
 ```
 
-Columns:
+カラム:
 
-| Class | File | Parent class | Main has_many / belongs_to | One-line summary | 🟢/🟡/🔴 |
+| クラス | ファイル | 親クラス | 主要 has_many / belongs_to | 概要 1 行 | 🟢/🟡/🔴 |
 |---|---|---|---|---|---|
 
-Association extraction:
+関連抽出:
 ```
 rg "^\s+(has_many|belongs_to|has_one|has_and_belongs_to_many)\s+:(\w+)" --type ruby
 ```
 
-### Actions table (Controllers × Actions)
+### アクション一覧表（コントローラーごとのアクション）
 
 ```
 rg "^class (\w+Controller)" --type ruby app/controllers/ -o
 rg "^\s+def (\w+)" app/controllers/specific_controller.rb
 ```
 
-Routing:
+ルーティング:
 ```
 view config/routes.rb
 ```
 
-Columns:
+カラム:
 
-| Controller#action | HTTP method | path | callback / before_action | One-line summary | 🟢/🟡/🔴 |
+| Controller#action | HTTP メソッド | パス | コールバック／before_action | 概要 1 行 | 🟢/🟡/🔴 |
 |---|---|---|---|---|---|
 
-### Data table (DB schema)
+### データ一覧表（DB スキーマ）
 
 ```
-view db/schema.rb  (or check config/database.yml)
-view db/migrate/   (only the key migrations)
+view db/schema.rb (もしくは config/database.yml で確認)
+view db/migrate/ (重要マイグレーションだけ)
 ```
 
-Columns:
+カラム:
 
-| Table | Main columns | FK | Indexes | One-line summary | 🟢/🟡/🔴 |
+| テーブル | 主要カラム | 外部キー | インデックス | 1 行説明 | 🟢/🟡/🔴 |
 |---|---|---|---|---|---|
 
-### Dependencies table
+### 依存関係一覧表
 
 ```
 view Gemfile
-view Gemfile.lock (for the full list)
+view Gemfile.lock (一覧確認)
 ```
 
-| Gem | Version | Purpose category | Touch points (file / line) | 🟢/🟡/🔴 |
+| Gem | バージョン | 用途分類 | 接触点（ファイル / 行） | 🟢/🟡/🔴 |
 |---|---|---|---|---|
 
 ---
 
 ## Python / Django
 
-### Modules table
+### モジュール一覧表
 
-| Directory | Role |
+| ディレクトリ | 役割 |
 |---|---|
-| `<app>/models.py` or `<app>/models/` | Django models |
-| `<app>/views.py` or `<app>/views/` | Views |
-| `<app>/urls.py` | URL routing |
-| `<app>/serializers.py` | DRF serializers |
-| `<app>/admin.py` | Admin pages |
-| `<app>/management/commands/` | Custom management commands |
-| `<project>/settings.py` | Settings |
-| `<app>/migrations/` | Schema migrations |
+| `<app>/models.py` または `<app>/models/` | Django モデル |
+| `<app>/views.py` または `<app>/views/` | ビュー |
+| `<app>/urls.py` | URL ルーティング |
+| `<app>/serializers.py` | DRF シリアライザ |
+| `<app>/admin.py` | 管理画面 |
+| `<app>/management/commands/` | カスタムコマンド |
+| `<project>/settings.py` | 設定 |
+| `<app>/migrations/` | スキーマ移行 |
 
-### Entities table (Models)
+### エンティティ一覧表（モデル）
 
 ```
 rg "^class (\w+)\(.*models\.Model.*\):" --type py
 rg "^class (\w+)\(.*\):" --type py <app>/models/
 ```
 
-Columns: Class / File / Parent class / Main ForeignKey / Manager / Summary / Confidence
+カラム: Class / File / 親クラス / 主要 ForeignKey / Manager / 概要 / Confidence
 
-### Actions table
+### アクション一覧表
 
-Both class-based views and function views:
+Class-based views と function views の両方:
 ```
 rg "^class (\w+)\(.*View.*\):" --type py
 rg "^def (\w+)\(request" --type py
@@ -148,29 +149,29 @@ URLconf:
 view <app>/urls.py
 ```
 
-### Data table
+### データ一覧表
 
-For Django, follow the auto-generated migrations under `migrations/` chronologically to reconstruct the schema:
-- Reverse-engineer the model state from the latest migration, or
-- Reference an example output equivalent to `python manage.py dbshell` inside the skill (no execution needed).
+Django の場合 `migrations/` の自動生成を順に追えば schema が見える。
+- 最新 migration からモデル状態を逆算するか
+- `python manage.py dbshell` 相当の出力例を skill 内で参照（実行不要）
 
 ---
 
 ## JavaScript / TypeScript / React
 
-### Modules table
+### モジュール一覧表
 
-| Directory | Role |
+| ディレクトリ | 役割 |
 |---|---|
-| `src/pages/` or `src/app/` (Next.js) | Routes / pages |
-| `src/components/` | UI components |
-| `src/hooks/` | Custom hooks |
-| `src/store/` or `src/state/` | State management |
-| `src/lib/` or `src/utils/` | Utilities |
-| `src/api/` or `src/services/` | API client calls |
-| `public/` | Static assets |
+| `src/pages/` または `src/app/` (Next.js) | ルート / ページ |
+| `src/components/` | UI コンポーネント |
+| `src/hooks/` | カスタムフック |
+| `src/store/` または `src/state/` | 状態管理 |
+| `src/lib/` または `src/utils/` | ユーティリティ |
+| `src/api/` または `src/services/` | API 呼び出し |
+| `public/` | 静的アセット |
 
-### Entities table (React components / classes)
+### エンティティ一覧表（React コンポーネントとクラス）
 
 ```
 rg "^(?:export )?(?:default )?function (\w+)\s*\(" --type tsx
@@ -178,9 +179,9 @@ rg "^(?:export )?const (\w+)\s*=" --type tsx
 rg "^(?:export )?class (\w+)" --type tsx
 ```
 
-Columns: Component / File / Main props / Main state / Hooks used / Summary / Confidence
+カラム: Component / File / props 主要 / state 主要 / hook 利用 / 概要 / Confidence
 
-### Actions table (Routes / API endpoints)
+### アクション一覧表（ルートと API エンドポイント）
 
 Next.js App Router:
 ```
@@ -192,14 +193,14 @@ Express / Hono:
 rg "(get|post|put|delete|patch)\(['\"]/" src/
 ```
 
-### Data table
+### データ一覧表
 
-When using an ORM (e.g. Prisma):
+ORM 使用時（Prisma 等）:
 ```
 view prisma/schema.prisma
 ```
 
-State stores (Zustand / Redux) are also enumerated as a separate entities table:
+State store（Zustand / Redux）も entities として別表化:
 ```
 rg "create<.*>\(\(" src/store/
 ```
@@ -208,31 +209,31 @@ rg "create<.*>\(\(" src/store/
 
 ## Go
 
-### Modules table
+### モジュール一覧表
 
-| Directory | Role |
+| ディレクトリ | 役割 |
 |---|---|
-| `cmd/` | Entry points |
-| `internal/` | Internal-only packages |
-| `pkg/` | Public packages |
-| `api/` | API definitions (OpenAPI / protobuf) |
+| `cmd/` | エントリーポイント |
+| `internal/` | プロジェクト内パッケージ |
+| `pkg/` | 公開パッケージ |
+| `api/` | API 定義 (OpenAPI / protobuf) |
 
-### Entities table (Types)
+### エンティティ一覧表（型）
 
 ```
 rg "^type (\w+) struct" --type go
 rg "^type (\w+) interface" --type go
 ```
 
-Columns: Type / Kind (struct/interface) / File / Fields / Methods / Summary / Confidence
+カラム: Type / Kind (struct/interface) / File / Fields / Methods / 概要 / Confidence
 
-### Actions table (Handlers)
+### アクション一覧表（ハンドラー）
 
 ```
 rg "^func.*\((?:c|ctx|r|req).*\)\s*\{" --type go
 ```
 
-Routing:
+ルーティング:
 ```
 rg "(GET|POST|PUT|DELETE|PATCH)\(['\"]/" --type go
 ```
@@ -241,24 +242,24 @@ rg "(GET|POST|PUT|DELETE|PATCH)\(['\"]/" --type go
 
 ## Java / Kotlin (Spring Boot)
 
-### Modules table
+### モジュール一覧表
 
-| Directory | Role |
+| ディレクトリ | 役割 |
 |---|---|
-| `src/main/java/**/controller/` | Controllers |
-| `src/main/java/**/service/` | Service layer |
-| `src/main/java/**/repository/` | Repositories |
-| `src/main/java/**/entity/` or `**/model/` | Entities |
-| `src/main/resources/` | Configuration / migrations |
+| `src/main/java/**/controller/` | コントローラ |
+| `src/main/java/**/service/` | サービス層 |
+| `src/main/java/**/repository/` | リポジトリ |
+| `src/main/java/**/entity/` または `**/model/` | エンティティ |
+| `src/main/resources/` | 設定 / migrations |
 
-### Entities table
+### エンティティ一覧表
 
 ```
 rg "@Entity" -A1 --type java
 rg "^(public )?class (\w+)" --type java
 ```
 
-### Actions table
+### アクション一覧表
 
 ```
 rg "@(RestController|Controller|RequestMapping|GetMapping|PostMapping)" --type java
@@ -266,11 +267,11 @@ rg "@(RestController|Controller|RequestMapping|GetMapping|PostMapping)" --type j
 
 ---
 
-## Mermaid diagram templates
+## Mermaid 図のテンプレート
 
-In outline mode, generate at least one of each as Layer 2:
+outline モードでは Layer 2 として以下を最低 1 枚ずつ生成:
 
-### ER diagram (auto-derived from Entities + Data table)
+### ER 図（エンティティ一覧表とデータ一覧表から自動生成）
 
 ```mermaid
 erDiagram
@@ -279,7 +280,7 @@ erDiagram
     Issue }o--|| Status : has
 ```
 
-### Module dependency diagram
+### モジュール依存図
 
 ```mermaid
 graph LR
@@ -288,7 +289,7 @@ graph LR
   repositories --> database[(DB)]
 ```
 
-### Sequence diagram (1-3 representative use cases)
+### シーケンス図（代表ユースケース 1〜3 本）
 
 ```mermaid
 sequenceDiagram
@@ -304,7 +305,7 @@ sequenceDiagram
   C-->>U: 201 Created
 ```
 
-### State-transition diagram (1-2 typical entities)
+### 状態遷移図（典型 entity 1〜2 個）
 
 ```mermaid
 stateDiagram-v2
@@ -316,25 +317,25 @@ stateDiagram-v2
 
 ---
 
-## Deep-dive candidate (Layer 3) selection criteria
+## 深掘り候補（Layer 3）の選定基準
 
-In outline mode, every table ends with a **"Deep-dive candidates" section**. The agent prioritises these candidates in this order:
+outline モードでは各表の末尾に **「深掘り候補」セクション**を必ず置く。agent は以下を優先的に候補に挙げる:
 
-1. **Rows with high 🔴 ASSUMED ratio** (the agent could not confirm — may be important).
-2. **High-complexity rows** (many methods, many associations, large files).
-3. **Rows with unusual implementation patterns** (meta-programming, heavy callbacks, complex queries).
-4. **Business-critical rows** (containing keywords like payment / auth / permission / audit log).
+1. **🔴 ASSUMED 比率が高い行**（agent が確認できなかった ≒ 重要かもしれない）
+2. **複雑度の高い行**（メソッド数が多い、関連数が多い、ファイル行数が多い）
+3. **特殊な実装パターンを持つ行**（meta-programming、callback 多用、複雑なクエリ）
+4. **ビジネス的に critical な行**（決済 / 認証 / 権限 / 監査ログ等のキーワードを含む）
 
-Candidate-list format (with IDs):
+候補リスト形式（ID 付き）:
 
 ```markdown
-### Deep-dive candidates (refer to them by ID)
+### 深掘り候補（番号で指示してください）
 
-- **D-001**: M-013 `Issue` class — authorisation guard logic [🔴 ASSUMED, complex]
-- **D-002**: C-018 `ProjectsController#index` — visibility decision [🟡 INFERRED, business-critical]
-- **D-003**: Sequence "Issue notification delivery" — subscribers resolution [unverified, complex]
-- **D-004**: State transition "Issue#status` — transition validation [🔴 ASSUMED]
-- **D-005**: Dependency "acts_as_searchable" — search backend [🟡 INFERRED]
+- **D-001**: M-013 `Issue` クラスの権限ガードロジック [🔴 ASSUMED, 複雑]
+- **D-002**: C-018 `ProjectsController#index` の visibility 判定 [🟡 INFERRED, business-critical]
+- **D-003**: シーケンス「Issue 通知配信」の subscribers 解決 [未検証, 複雑]
+- **D-004**: 状態遷移「Issue#status` の transition validation [🔴 ASSUMED]
+- **D-005**: dependencies「acts_as_searchable」の検索バックエンド [🟡 INFERRED]
 ```
 
-When the user says `Deep-dive D-001` or `Tell me more about Issue authorisation`, the main agent recognises the ID and launches `chapter-investigator` (see Phase 6.5).
+ユーザーが `D-001 深掘りして` あるいは `Issue の権限を詳しく` と指示すると、main agent は該当 ID を recognize して chapter-investigator を起動する（Phase 6.5 参照）。
