@@ -258,6 +258,7 @@ description: 目的に沿った予備調査、WBS に基づく並列調査、質
 3. **テンプレート確定後の手直し**
    - 利用者がメインエージェントの推奨を採用した場合、章立てを表示し「追加・削除・修正したい章はありますか?」と問う。
    - 追加・削除があれば反映する。
+   - **確定結果の永続化（必須）**。利用者の承認後、選択したテンプレートの識別子または持参テンプレートのパスと、手直し後の章タイトル・節構成・章順を `recon-report.md` の `## Approved Template and Chapter Plan` に記録する。これを Phase 1 から Phase 2 への正規の引き渡し情報とし、Phase 2 では必ずこの節を読み込む。会話コンテキストだけに章立てを保持してはいけない。
 
 4. **大局的疑問の登録**
    - 偵察で生じた根本的な疑問(全体像の把握をブロックする疑問)を`questions.json`に登録する。
@@ -395,12 +396,25 @@ description: 目的に沿った予備調査、WBS に基づく並列調査、質
 
    ```json
    {
+     "template": {
+       "name": "web-app",
+       "source": ".cc-rsg/skill/templates/web-app.md",
+       "customized": true,
+       "approved_in_phase": 1
+     },
      "chapters": [
        {
          "chapter_id": "ch-01-overview",
          "chapter_title": "第1章: 概要",
          "file_name": "01-overview.md",
          "kind": "standard",
+         "depth_mode": "comprehensive",
+         "section_outline": [
+           "1.1 システム目的",
+           "1.2 主要ユースケース",
+           "1.3 全体構成図"
+         ],
+         "template_section_markdown": "### 第1章: 概要\n...",
          "assigned_inventory_ids": ["INV-001", "INV-002"],
          "status": "pending"
        },
@@ -409,6 +423,9 @@ description: 目的に沿った予備調査、WBS に基づく並列調査、質
          "chapter_title": "顧客向けマニュアル",
          "file_name": "manual.md",
          "kind": "user_custom",
+         "depth_mode": "comprehensive",
+         "section_outline": [],
+         "template_section_markdown": "",
          "source_intent": "顧客向けドキュメント。Mermaid図による視覚的説明と、紙芝居的なmanual.mdを含める。",
          "assigned_inventory_ids": [],
          "status": "pending"
@@ -418,6 +435,9 @@ description: 目的に沿った予備調査、WBS に基づく並列調査、質
    ```
    <!-- chapter_title は output_language に従う。英語の例は "Chapter 1: Overview"、日本語の例は "第1章: 概要" -->
 
+   - `wbs.json` は Phase 2 以降の**確定章立ての正本**です。Phase 2 開始時に `recon-report.md` の `## Approved Template and Chapter Plan` を読み、テンプレート情報、章の順序、章タイトル、節構成、手直し結果を `template` と `chapters[]` へ転記します。Phase 3 以降で章立てを変更する場合も、先に `wbs.json` を更新し、対応するドラフト骨組みを同期します。会話履歴だけを根拠に章を再構成してはいけません。
+   - `template.name`、`template.source`、`template.customized`、`template.approved_in_phase` は必須です。持参テンプレートの場合、`template.name` は利用者が示した識別名、`template.source` は利用者が指定したワークスペース相対パスにします。
+   - 各 `standard` 章では `section_outline` と `template_section_markdown` を必須とします。`template_section_markdown` には利用者の追加・削除・修正を反映した承認済みの節構成を Markdown のまま保存します。予約章と利用者指定章では空配列・空文字列を許可します。
    - `file_name` は必須です。`kind: "standard"` では `^(0\d|[1-9]\d)-[a-z0-9-]+\.md$` に一致し、`kind: "reserved"` では 3 つの予約名のいずれかに該当する必要があります。`kind: "user_custom"` では `^[a-z][a-z0-9_-]*\.md$` に一致し、`goal.json.user_custom_deliverables` に含まれる必要があります。
    - `00-metadata.md`、`99-unresolved.md`、`traceability.md` は `kind: "reserved"` とし、`assigned_inventory_ids` は空の配列にします。本文は Phase 6 で記入します。
    - 利用者指定の章に限り、`source_intent` に成果物の根拠となった `free_text_notes` の該当部分をそのまま引用します。Phase 3／5 で利用者の元の言葉を参照できます。
@@ -966,6 +986,7 @@ Phase 6 で依頼内容と成果物を照合する際、これらの条件をも
 4. **メタデータの生成(`00-metadata.md` への充填)**
    - Phase 2 で空ファイルとして生成済みの `00-metadata.md` に本文を書き込む。
    - 含める内容: 生成日時、対象コードベースのコミットハッシュ(取得可能なら)、Phase 0 で確定したゴール定義、テンプレート選定結果、cc-rsg バージョン。
+   - テンプレート選定結果は `wbs.json.template` を読み、採用テンプレート名、参照元、利用者による手直しの有無、承認フェーズを記録する。章一覧と順序も同じ `wbs.json.chapters[]` から記録し、会話履歴から再構成しない。
 
 5. **最終成果物のレイアウト**
    ```
@@ -1153,7 +1174,10 @@ Phase 3 で `agent.delegate` を通じて渡すプロンプトの骨組みです
 [担当章]
 - 章タイトル: {chapter_title}
 - 章で扱うべきインベントリ項目: {inventory_ids}
-- テンプレート定義(該当章の構造): {template_section}
+- WBS の節構成: {section_outline}
+- テンプレート定義(該当章の構造): {template_section_markdown}
+
+`section_outline` と `template_section_markdown` は `.cc-rsg/wbs.json` の担当章から読み取り、その値を省略せず渡します。両方の値をテンプレート原本や会話履歴から再生成してはいけません。
 
 [作業指示]
 1. 担当インベントリ項目に対応するソースコードを精読する。

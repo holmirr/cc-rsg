@@ -57,8 +57,11 @@ Phase 3 で `agent.delegate` を介して並列起動するサブエージェン
 - 章タイトル: {chapter_title}
 - 章の位置づけ(目次内): {chapter_position}
 - 出力ファイル名: {output_file_name}    ← メインエージェントが採番済。命名判断は禁止
+- WBS の節構成: {section_outline}
 - テンプレート定義(該当章の構造):
 {template_section_markdown}
+
+`section_outline` と `template_section_markdown` は `.cc-rsg/wbs.json` の担当章から取得した値をそのまま使用する。テンプレート原本または会話履歴から再構成しない。
 
 ================================
 [4. 参照すべきインベントリ項目]
@@ -187,7 +190,8 @@ blocked_sections: [{section_name}, ...]
     "chapter_title": "ルート / エンドポイント一覧",
     "chapter_position": "第4章 / 全8章中",
     "output_file_name": "04-routes.md",
-    "template_section_markdown": "...(templates/web-app.md の該当章を抜粋)...",
+    "section_outline": ["4.1 ルート一覧", "4.2 リクエスト仕様", "4.3 レスポンス仕様"],
+    "template_section_markdown": "...(wbs.json の該当章 template_section_markdown をそのまま使用)...",
     "inventory_items_json": "[{...}, {...}, ...]"
 }
 ```
