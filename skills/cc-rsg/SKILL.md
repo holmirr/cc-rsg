@@ -344,16 +344,6 @@ description: 目的に沿った予備調査、WBS に基づく並列調査、質
 
    **標準章の正しい骨組みの例**。見出しと記入欄の文言は `output_language` に従います。英語版、日本語版の順に示します。
 
-   ```markdown
-   <!-- meta: Entities table - exhaustive listing of models/structs/types/classes/interfaces -->
-
-   # Chapter 2: Entities
-
-   ## Sources Read
-
-   (to be filled in Phase 3)
-   ```
-
    `output_language == "ja"` の場合の対応例
 
    ```markdown
@@ -456,13 +446,15 @@ description: 目的に沿った予備調査、WBS に基づく並列調査、質
    ```
    inventory.json 最低件数 = max(50, files_scanned // 20)
    ```
-   この件数を下回ると `coverage-check.py` で fail する。
+   粒度調整後の最終件数がこれを下回ると `coverage-check.py` で fail する。
 
-   **STEP C**: `references/inventory-units.md` に沿って、`source-map.json` のユニットをエクスポート関数、コンポーネント、ルートなどの概念単位にグループ化する。採用フレームワークの規約から必要な項目を補う。
+   **STEP C（必須）: インベントリ生成と粒度調整**
+   - `references/inventory-units.md` に沿って、`source-map.json` のユニットを、エクスポート関数、クラス、コンポーネント、ルート、アクションなどの概念単位へ変換する。複数の `SRC-*` をまとめる場合も、1 INV は独立して仕様化できる 1 つの概念だけを表す。
+   - 採用フレームワークの規約から必要な項目を補い、`source-map.json` の `warnings` を確認して未抽出の単位も追加する。
+   - 最終 INV の粒度を調整する。macro/group/module 系の type は、独立した仕様単位として必要な場合だけ使用し、より詳細な class / function / component / action の代替にしてはならない。`coverage-check.py` の上限である全 INV の 20% 以内に収める。
+   - 粒度調整後の全 INV に `related_source_ids` を付け、抽出元の `SRC-*` との追跡関係を保持する。
 
-   **STEP D**: macro/group/module 系の type は禁止。1 class / 1 module / 1 action 単位で記述。
-
-   抽出結果は `inventory.json` に保存。スキーマは以下。
+   生成した結果は `inventory.json` に保存。スキーマは以下。
 
    ```json
    {
