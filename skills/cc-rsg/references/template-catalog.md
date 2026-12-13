@@ -4,14 +4,15 @@ Phase 1で利用者にテンプレート候補を提示する際の選定ガイ�
 
 ---
 
-## 初期セット4種類
+## 初期セット5種類
 
-このスキルは初期セットとして以下4種類のテンプレートを同梱する。利用者は自前のテンプレートを持参することもできる(その場合はパスを指定)。
+このスキルは初期セットとして以下5種類のテンプレートを同梱する。利用者は自前のテンプレートを持参することもできる(その場合はパスを指定)。
 
 1. **Webアプリケーション仕様書** (`templates/web-app.md`)
 2. **バッチ処理システム仕様書** (`templates/batch-system.md`)
 3. **APIサービス仕様書** (`templates/api-service.md`)
 4. **ライブラリ/SDK仕様書** (`templates/library-sdk.md`)
+5. **TypeScript npm Workspaces モノレポ仕様書** (`templates/typescript-monorepo.md`)
 
 ---
 
@@ -118,27 +119,67 @@ Phase 1で利用者にテンプレート候補を提示する際の選定ガイ�
 
 ---
 
+## 5. TypeScript npm Workspaces モノレポ仕様書
+
+### 想定対象
+- `apps/web`、`apps/container`、`packages/shared` を中心に構成されたTypeScript npm workspacesモノレポ
+- Next.js App RouterとNode.js Containerの間に、HTTP、共有型、DB、デプロイをまたぐ連携がある
+- PostgreSQLとDrizzle ORMを`packages/shared`で共有する
+- Development、Preview、Productionの環境と、Vercel / OCIを含むデプロイを文書化する
+
+### 章立て概要
+- 概要 / モノレポ全体構成
+- 入口関数からの処理フロー
+- Next.js path別画面 / レンダリング / Componentネスト
+- Next.js認証・認可
+- WebとContainerの連携
+- Container処理フロー
+- DBスキーマとproperty単位のSET / READ
+- 共有メモリオブジェクトとproperty単位のSET / READ
+- 環境変数と設定値
+- CI/CD、scripts、Docker、Compose、Drizzle generate / migrate
+- 原則差分と未確定事項
+
+### 選定基準
+- ルート `package.json` に npm `workspaces` がある
+- Web、Container、共有パッケージが同一リポジトリ内で相互依存する
+- Next.js App Routerの`app/`とNode.js Containerの起動コードがある
+- Dockerfile、環境別Compose、Drizzle schema/config/migrateのいずれかまたは相当する設定がある
+- Web / Container / DB / deployを個別サービスの列挙ではなく横断フローとして説明する必要がある
+
+### 適用上の注意
+- 技術選定はprinciplesを標準とし、代替構成を自動的に互換とみなさない。代替技術は原則差分として記録する
+- 単一Web appまたは単一APIのみが対象の場合は、`web-app.md`または`api-service.md`を優先する
+- 独立したバックグラウンドジョブを追加する場合は`batch-system.md`の章を補助的にマージする
+
+---
+
 ## ディシジョンツリー（メインエージェントの推奨ロジック）
 
 Phase 1の偵察結果から、メインエージェントは以下の手順でテンプレートを推奨する。
 
 ```
-1. package.json に exports/main/module/types/bin が定義されているか?
+1. ルート package.json に workspaces があり、Web / Container / 共有パッケージが相互依存するか?
+   YES → Next.js App Router、Node.js Container、共有DB/deploy設定の横断仕様が必要か?
+            YES → TypeScript npm Workspacesモノレポ仕様書を推奨
+            NO  → 次へ進み、サービス単位の候補を提示
+
+2. package.json に exports/main/module/types/bin が定義されているか?
    YES → ライブラリ起動コードがあるか?
             NO → ライブラリ/SDK仕様書を推奨
             YES → 次へ進む
 
-2. ルーティング定義は存在するか?
+3. ルーティング定義は存在するか?
    YES → HTMLレンダリング(views/templates)があるか?
             YES → Webアプリケーション仕様書を推奨
             NO  → APIサービス仕様書を推奨
 
-3. スケジューラ設定 / バッチ実行スクリプトが主体か?
+4. スケジューラ設定 / バッチ実行スクリプトが主体か?
    YES → バッチ処理システム仕様書を推奨
 
-4. いずれにも当てはまらない / 複合型
+5. いずれにも当てはまらない / 複合型
    → 利用者に複数候補を提示し選択を仰ぐ
-   → 例: 「WebアプリとAPIの両方を含むため、章立てをマージしたカスタム版を推奨」
+   → 例: 「WebアプリとContainer、共有DB、共通デプロイの横断仕様が主目的のため、TypeScriptモノレポ仕様書を推奨」
 ```
 
 ---
@@ -156,8 +197,9 @@ Phase 1の偵察結果から、メインエージェントは以下の手順で�
 - 利用者に章順序の希望を確認する。
 
 ### モノリポで複数サービス
-- サービス単位で別仕様書として生成することを推奨する。
-- 利用者がモノリポ全体で1仕様書を希望する場合のみマージ。
+- 原則として、サービス固有の保守仕様が主目的の場合はサービス単位で別仕様書として生成する。
+- Web / Container / 共有DB / 共通環境 / 共通デプロイの横断フローが主目的の場合は、`templates/typescript-monorepo.md` を統合仕様書として選べる。
+- 追加の独立サービスやbatchがある場合は、主テンプレートへ必要章をマージするか、補助仕様書へ分割して利用者に選択させる。
 
 ---
 

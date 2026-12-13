@@ -90,6 +90,82 @@ rg "create<.*>\(\(" src/store/
 
 ---
 
+## TypeScript npm Workspaces モノレポの補助表
+
+`templates/typescript-monorepo.md` を選択した場合、共通5表に加えて以下の補助表をLayer 1で全列挙する。各行はコードまたは設定ファイルへの `[REF:]` を持ち、該当なしの場合は空欄ではなく「検出なし」を明記する。
+
+### Workspaces
+
+| Package | package name | Path | 種別 | 依存先 | Entry points | Stage |
+|---------|--------------|------|------|--------|--------------|-------|
+| ... | ... | `apps/web` / `apps/container` / `packages/shared` | app / shared | ... | ... | ... |
+
+### Next.js paths
+
+| URL path | App Routerファイル | Page/Layout/Route | Server/Client境界 | Rendering | Auth | 入口関数 |
+|----------|-------------------|-------------------|-------------------|-----------|------|----------|
+| ... | ... | ... | ... | SSG / SSR / ISR / CSR | ... | ... |
+
+### Entry points / call graph
+
+| Flow | 入口 | Call chain | Network/process境界 | State/DB更新 | Response | 再レンダリング起点 |
+|------|------|------------|---------------------|-------------|----------|---------------------|
+| ... | UI event / CLI / HTTP / signal | `entry -> ...` | ... | ... | ... | ... |
+
+- 重要関数は目的、主要分岐、入出力を記録する
+- 単純なformat、mapping、validation utilは1行に要約する
+- 実際のimportとcall siteがない関係はgraphへ追加しない
+
+### Environment variables
+
+| 変数 | 定義ファイル/環境 | 使用箇所 | 目的 | build/runtime | public/secret | 不足/未使用 |
+|------|------------------|----------|------|---------------|---------------|------------|
+| ... | ... | ... | ... | ... | ... | ... |
+
+### Scripts / CI / Deployment
+
+| 入口 | Script/Workflow | 実行対象 | 呼び出すcommand/script | 対象環境 | DB migration | External service | 失敗処理 |
+|------|-----------------|----------|------------------------|---------|--------------|------------------|----------|
+| ... | ... | ... | ... | dev / preview / production | ... | ... | ... |
+
+### Container / Compose / Image
+
+| Stage/Compose | Service | Build/Image | Ports/Network | env/secret | Volume | Healthcheck | Start/Stop入口 |
+|---------------|---------|-------------|---------------|------------|--------|-------------|----------------|
+| ... | ... | ... | ... | ... | ... | ... | ... |
+
+### Drizzle schema properties
+
+| Table.property | 型 | NULL/default/index/FK | 必要性 | SET箇所/目的 | READ箇所/目的 |
+|----------------|----|-----------------------|--------|--------------|---------------|
+| ... | ... | ... | ... | ... | ... |
+
+### Shared in-memory objects
+
+| Object.property | 型 | 目的 | Shared範囲/lifetime | SET箇所/目的 | READ箇所/目的 | 更新/再レンダリング |
+|-----------------|----|------|---------------------|--------------|---------------|--------------------|
+| ... | ... | ... | browser / request / process | ... | ... | ... |
+
+### 抽出の最小コマンド
+
+```bash
+# workspaces
+jq -r '.workspaces[]' package.json
+
+# Next.js paths and entries
+rg --files apps/web/src/app -g '**/page.tsx' -g '**/layout.tsx' -g '**/route.ts'
+rg 'use (server|client)|router\.refresh|revalidate(Path|Tag)' apps/web/src/app -g '*.{ts,tsx}'
+
+# scripts / env / deploy
+rg --files -g 'scripts/**' -g '.env*' -g 'Dockerfile*' -g 'docker-compose*.yml' -g '.github/workflows/**'
+rg 'process\.env\.[A-Z0-9_]+' apps packages scripts -g '*.{ts,tsx,js,mjs,cjs}'
+
+# DB / shared object properties
+rg 'pgTable\(|use(State|Ref|Reducer)\(|createContext\(|createStore\(' apps packages -g '*.{ts,tsx}'
+```
+
+---
+
 ## Mermaid 図のテンプレート
 
 outline モードでは Layer 2 として以下を最低 1 枚ずつ生成:

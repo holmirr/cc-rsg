@@ -10,6 +10,7 @@ Phase 2でインベントリ抽出を行う際の、JavaScript／TypeScript と 
 - [JavaScript / TypeScript](#javascript--typescript)
   - [Next.js 固有(App Router / Pages Router)](#nextjs-固有app-router--pages-router)
   - [Expo / React Native 固有](#expo--react-native-固有)
+- [TypeScript npm Workspaces モノレポ固有](#typescript-npm-workspaces-モノレポ固有)
 - [関連資料とモノレポ](#関連資料とモノレポ)
 - [カスタマイズと拡張](#カスタマイズと拡張)
 - [抽出時のメインエージェント向け指示要約](#抽出時のメインエージェント向け指示要約)
@@ -124,6 +125,8 @@ ls middleware.ts middleware.js 2>/dev/null
 
 #### Next.js 固有の注意
 - **App Router と Pages Router の混在**は実プロジェクトで頻発する。両方検出された場合は仕様書で章を分けること
+- principles準拠のプロジェクトではPages Routerを標準対象にせず、`pages/`や`pages/api/`が存在する場合は原則差分または未移行箇所として列挙する
+- App Routerの認可proxyは`src/proxy.ts`を抽出し、`middleware.ts`が残る場合は移行前後の入口を両方記録する
 - Server Action はソースコード上では普通の関数だが、ネットワーク境界を越える。**API エンドポイントとして列挙する**こと
 - `'use client'` ディレクティブの有無で実行環境が変わる。セキュリティ・パフォーマンス章で言及対象
 - `next.config.js` の `experimental` セクションは将来不安定性の根拠になるため必ず仕様書に明記
@@ -191,11 +194,79 @@ cat eas.json 2>/dev/null | grep -E '"(development|preview|production)"'
 
 ---
 
+## TypeScript npm Workspaces モノレポ固有
+
+`templates/typescript-monorepo.md` を選択した場合、workspace単位の列挙だけではなく、Web / Container / DB / deployの境界をまたぐcall chainを独立したinventory項目として追跡する。
+
+### マクロ単位
+- ルート`package.json`と各workspaceの`package.json`
+- `apps/web`、`apps/container`、`packages/shared`など、`workspaces`で定義された各package
+- Development / Preview / Productionごとの実行単位
+- Docker service、Vercel project、OCI release、PostgreSQL databaseなどの外部実行環境
+- GitHub、Vercel、GitLab Container Registry、OCIなどの外部サービス
+
+### ミドル単位
+- Next.jsのURL pathごとの`page.tsx`、layout、loading/error/not-found、Route Handler、Server Action
+- Containerのprocess entry、listener、router、route handler、service、`/health`
+- package.jsonの各scriptとその呼出元
+- `scripts/`配下の各スクリプトとremote host側script
+- Dockerfile stage、各Compose service、CI workflow job/step
+- Drizzle `schema.ts`、`client.ts`、`drizzle.config.ts`、`migrate.ts`、migration SQL
+- Drizzle generate/migrateの入口とdeploy flow内の呼出位置
+- module singleton、store、context、cache、WebSocket registryなど、広く共有されるobject
+- 入口関数ごとのcall graph。HTTP、Server Action、CLI、signal、timerなど実行起点も含める
+
+### マイクロ単位
+- Drizzle tableの各column、index、FK、default、nullable setting
+- 共有objectの各property、初期化、reset、mutation
+- React state/ref/contextの各値、setter、subscriber、render対象
+- `.env`、`.env.development`、`.env.preview`、`.env.production`、`.env.deploy`の各key
+- `process.env.*`、`NEXT_PUBLIC_*`、Composeの`environment` / `env_file`、Vercel / OCIへの注入先
+- `fetch`、Server Action、WebSocketが発生する行、request/response shape
+- `setState`、`useActionState`、`router.refresh`、`revalidatePath`、`revalidateTag`の起点
+
+### 抽出とグループ化の追加規則
+1. 入口関数からcaller/calleeをたどり、重要な分岐、状態更新、永続化、外部通信を呼出順に記録する。
+2. 関数名やファイル名の類似だけでcall関係を作らず、importとcall siteを根拠にする。
+3. Server/Client、Web/Container、Container/DB、開発PC/remote hostなど、実行場所が変わる境界をinventory IDへ記録する。
+4. DB columnと共有object propertyは「目的」「SET箇所と目的」「READ箇所と目的」を少なくとも1組以上結び付ける。
+5. package scriptと`scripts/`は、呼び出される場所、実行するcommand、対象環境、副作用を記録する。
+6. 定義されたenv keyと使用されるenv keyを突合し、未使用・不足・秘密の露出候補を分ける。
+7. `page.tsx`はURL pathごとにinventoryを分け、同一componentを複数pathで使う場合もpath固有のprops、layout、認証条件を保持する。
+
+### 抽出例
+```bash
+# npm workspaces と各package
+jq -r '.workspaces[]' package.json
+find apps packages -name package.json -print
+
+# Next.js path、Server Action、Client境界
+find apps/web/src/app -name page.tsx -o -name layout.tsx -o -name route.ts | sort
+rg 'use (server|client)|export async function' apps/web/src/app -g '*.{ts,tsx}'
+
+# Containerの入口候補
+rg 'listen\(|\.get\(|\.post\(|/health|SIGTERM|SIGINT' apps/container -g '*.{ts,js,mjs}'
+
+# env定義と参照
+rg --files -g '.env*' -g '!**/node_modules/**'
+rg 'process\.env\.[A-Z0-9_]+|import\.meta\.env\.[A-Z0-9_]+' apps packages scripts -g '*.{ts,tsx,js,jsx,mjs,cjs}'
+
+# DB propertyと共有状態の候補
+rg 'pgTable\(|use(State|Ref|Reducer)\(|createContext\(|createStore\(|singleton|WebSocket' apps packages -g '*.{ts,tsx}'
+
+# scripts、Docker、Compose
+rg '"scripts"|"[^\"]+"\s*:' package.json apps/*/package.json packages/*/package.json
+rg --files -g 'scripts/**' -g 'Dockerfile*' -g 'docker-compose*.yml'
+```
+
+---
+
 ## 関連資料とモノレポ
 
 - データモデルの裏付けには、利用中の ORM のスキーマやマイグレーション、永続化コードを参照する。
 - ビルド・実行時の動作は、パッケージマニフェストや関連するデプロイ設定を根拠に記述する。
 - モノレポでは `package.json` のワークスペース設定や `pnpm-workspace.yaml` から対象パッケージを確認し、対象のサービスやパッケージごとにインベントリを展開する。
+- `typescript-monorepo.md`を選んだ場合は、上記のサービス別インベントリに加えて、共有DB、環境変数、scripts、deploy、状態更新を横断するinventoryを保持する。
 
 ---
 

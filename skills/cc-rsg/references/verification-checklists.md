@@ -55,6 +55,66 @@ Phase 4の検証は以下3階層で実施する。
 - [ ] 互換性章に「対応言語バージョン」「依存ライブラリ」が記載されている
 - [ ] マイグレーションガイド章が用意されている(初版でも空欄章として用意)
 
+### TypeScript npm Workspacesモノレポ仕様書
+
+#### 全体構成と入口
+- [ ] ルート`package.json`、全workspace、依存方向、3環境、外部サービスが列挙されている
+- [ ] 主要フローごとに、実コードに存在する入口関数が1つ以上指定されている
+- [ ] 入口からの関数呼出しが呼出順に再帰的に記述され、import/call siteで接続できる
+- [ ] util関数と重要関数の説明深度が区別され、重要な分岐・永続化・外部通信を省略していない
+- [ ] Browser、Next.js Server、Container、DB、開発PC/OCIの実行境界が明示されている
+- [ ] ネットワークrequest、response、error propagationが省略されていない
+
+#### Next.js画面と認証
+- [ ] 全URL pathが独立した節または行として列挙されている
+- [ ] pathごとにpage/layout/loading/error/not-foundとComponentネストが記載されている
+- [ ] pathごとにSSG / SSR / ISR / CSRの分類と根拠が記載されている
+- [ ] 動的segment、`generateStaticParams`、cache/revalidate、認証条件が確認されている
+- [ ] Client event、Server Action/Route Handler、Container request、response受信、state更新、再レンダリング開始地点まで追跡されている
+- [ ] login/logout、Auth.js Credentials/JWT、`src/auth.ts`、`src/proxy.ts`、auth Route Handlerのflowがある
+- [ ] protected pageだけでなくServer ActionとRoute Handlerで独立した認証・認可を確認している
+- [ ] Pages Routerや`middleware.ts`が存在する場合は原則差分または移行前後を明記している
+
+#### Web / Container連携
+- [ ] WebからContainerへ発生する全requestが一覧化されている
+- [ ] URL/env、method、header、credential、body、timeout/retryが記載されている
+- [ ] Containerのlistener/router/handler/service/db呼出しとstatus/response schemaが記載されている
+- [ ] Web側のresponse判定、state/store/cache更新、`router.refresh`/RSC再レンダリングが記載されている
+- [ ] Container起動、`/health`、signal shutdown、process lifecycleが入口から説明されている
+
+#### DB schemaと共有メモリ
+- [ ] Drizzleの全table、column、index、FK、default、nullableが列挙されている
+- [ ] 各columnについてプロパティとして必要な理由と業務目的が記載されている
+- [ ] 各columnについて値をSETするコードと目的、READするコードと目的が記載されている
+- [ ] schema/client/config/generate/migrateの起点とmigration fileの関係が説明されている
+- [ ] 共有module singleton、store、context、cache、React state/ref等の対象範囲が列挙されている
+- [ ] 共有objectの各propertyについて目的、SET箇所、READ箇所、lifetimeが記載されている
+- [ ] Browser tab、request、Next.js instance、Container process、外部cacheの共有範囲を混同していない
+- [ ] state/cache更新から再レンダリングまたはsubscribe通知までの経路が記載されている
+
+#### 環境変数と設定
+- [ ] `.env`、`.env.development`、`.env.preview`、`.env.production`、`.env.deploy`を分離して説明している
+- [ ] 全env keyについて定義元、読込順、対象環境、使用箇所、目的、必須性を記載している
+- [ ] public/secret、build-time/runtime、Web/Container/deploy scriptの境界を明記している
+- [ ] `DATABASE_URL`とsecretがClient bundle、Docker image、logへ露出しないことを確認している
+- [ ] 定義だけの値と、使用されるが定義が見つからない値を記載している
+
+#### CI/CD、scripts、Docker、Drizzle
+- [ ] Development / Preview / Productionそれぞれの人間/CIデプロイ入口がある
+- [ ] rootと各workspaceの全package.json scriptについて呼出元と呼先が記載されている
+- [ ] `scripts/`配下の全ファイルについて入口、処理順、外部command、env、副作用が記載されている
+- [ ] Dockerfileの全stage、COPY対象、command、build artifact、secret除外が説明されている
+- [ ] 全`docker-compose*.yml`についてproject、service、image/build、port/network、env、volume、healthcheck、start/stop入口が説明されている
+- [ ] GitHub、Vercel、GitLab Container Registry、OCI、PostgreSQLの役割と障害時挙動が説明されている
+- [ ] Drizzle `generate`の起点と生成物、環境別`migrate`の起点が説明されている
+- [ ] migrationが開発PCから実行され、deploy pipeline内の位置、production確認、失敗時停止が説明されている
+- [ ] health check失敗時rollback、previous image pruning、旧schemaとの互換性が説明されている
+
+#### 不確実性
+- [ ] 実在しないscript、CI、infra、関数を典型例から推測して補完していない
+- [ ] 原則との差分、理由、影響、移行/適用除外を記載している
+- [ ] 確定できない入口、役割、値は `[ASK SME]` または `[BLOCKED: see Q-XXX]` とQuestion Bankへ接続している
+
 ---
 
 ## 横断品質チェック

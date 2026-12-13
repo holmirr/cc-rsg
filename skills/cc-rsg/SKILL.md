@@ -253,6 +253,7 @@ description: 目的に沿った予備調査、WBS に基づく並列調査、質
    - バッチ処理システム仕様書(`templates/batch-system.md`)
    - APIサービス仕様書(`templates/api-service.md`)
    - ライブラリ/SDK仕様書(`templates/library-sdk.md`)
+   - TypeScript npm Workspacesモノレポ仕様書(`templates/typescript-monorepo.md`)
    - メインエージェントが偵察結果から推奨したものを採用
 
 3. **テンプレート確定後の手直し**
@@ -1295,6 +1296,7 @@ What would you like to do?
 - `templates/batch-system.md`: バッチ処理システム仕様書テンプレート
 - `templates/api-service.md`: APIサービス仕様書テンプレート
 - `templates/library-sdk.md`: ライブラリ/SDK仕様書テンプレート
+- `templates/typescript-monorepo.md`: Web、Container、共有DB、デプロイを横断するTypeScript npm Workspacesモノレポ仕様書テンプレート
 
 ### `scripts/`配下
 
@@ -1328,7 +1330,8 @@ What would you like to do?
 │   ├── web-app.md
 │   ├── batch-system.md
 │   ├── api-service.md
-│   └── library-sdk.md
+│   ├── library-sdk.md
+│   └── typescript-monorepo.md
 └── scripts/
     ├── source-map.py
     ├── build-trace.py
@@ -1402,6 +1405,9 @@ What would you like to do?
 
 ## バージョンと変更履歴
 
+- v0.7.2（2026-12-13）。TypeScript npm Workspacesモノレポ向けテンプレートを追加。
+  - **横断仕様書テンプレート**。Next.js Web、Node.js Container、共有DB、環境変数、CI/CDを1つの処理フローとして記述する`templates/typescript-monorepo.md`を追加。
+  - **選択・検証導線**。テンプレート選定、モノレポ固有インベントリ、outline補助表、Phase 4の意味検証を追随更新。
 - v0.7.1（2026-12-10）。複数のエージェント実行環境で同じ処理を行えるよう、実行ホスト固有のツール名を共通能力へ一般化。
   - **実行ホストの共通契約**。`agent.delegate`、`user.ask`、`workspace.read` などの意味ベース能力を導入し、製品固有のツール名を `references/runtime-adapters.md` に隔離。
   - **委任処理の移植性**。`Task/task()` 固定の手順を廃止し、独立コンテキストを持つ任意のサブエージェントへ `references/subagent-prompt.md` を渡せるよう変更。利用できない場合の逐次フォールバックを明文化。
