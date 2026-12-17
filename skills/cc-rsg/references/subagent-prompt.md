@@ -89,8 +89,8 @@ Phase 3 で `agent.delegate` を介して並列起動するサブエージェン
 1. 担当インベントリ項目に対応するソースコードを `workspace.read` で精読する。
 2. 必要に応じて `workspace.search` で関連コードを探索する。
 3. 章本文を Markdown で生成し、指定された出力ファイルへ `workspace.write` する。
-4. 各記述には [REF: file:lines] 形式で行番号付き参照を付ける。
-   - 例: 「ユーザーは退会後30日で物理削除される [REF: src/jobs/user-deactivation.ts:34-42]」
+4. 各記述には `[REF: file](/file#Lstart-Lend)` 形式で行番号付き Markdown リンクを付ける。
+   - 例: 「ユーザーは退会後30日で物理削除される [REF: src/jobs/user-deactivation.ts](/src/jobs/user-deactivation.ts#L34-L42)」
 5. 不確実性は隠蔽せず、以下マーカーを使用する。
    - [CONFIDENCE: HIGH]   コードから確実に言える
    - [CONFIDENCE: MED]    複数解釈の可能性があるが最有力解釈で記述
@@ -133,7 +133,7 @@ blocked_sections: [{section_name}, ...]
 
 ### Q-XXX (severity: important, category: business_rule)
 - 疑問: ...
-- 根拠: src/jobs/user-deactivation.ts:34-42
+- 根拠: [REF: src/jobs/user-deactivation.ts](/src/jobs/user-deactivation.ts#L34-L42)
   ```ts
   // コード抜粋
   ```

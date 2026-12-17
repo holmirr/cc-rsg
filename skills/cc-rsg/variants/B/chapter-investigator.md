@@ -42,7 +42,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 | 項目 | 最低基準 |
 |------|---------|
 | 本文行数（コードブロックとコメントを除く） | **200 行以上** |
-| `[REF: path:start-end]` 形式の参照 | **10 件以上**。行範囲を正確に指定 |
+| `[REF: path](/path#Lstart-Lend)` 形式の参照 | **10 件以上**。行範囲を正確に指定 |
 | フェンス付きコードブロック | **3 個以上** |
 | Mermaid 図（` ```mermaid `） | **1 枚以上** |
 | 章の冒頭の `## Sources Read` 節 | 読み取ったソースファイルを **5 件以上**列挙 |
@@ -61,11 +61,11 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 ```markdown
 ## Sources Read
-- `src/models/issue.ts` (lines 1-440)
-- `src/models/project.ts` (lines 1-690)
-- `src/models/user.ts` (lines 1-220)
-- `src/db/migrations/0042-create-issues.ts` (lines 1-50)
-- `src/models/soft-delete.ts` (lines 1-95)
+- [REF: src/models/issue.ts](/src/models/issue.ts#L1-L440)
+- [REF: src/models/project.ts](/src/models/project.ts#L1-L690)
+- [REF: src/models/user.ts](/src/models/user.ts#L1-L220)
+- [REF: src/db/migrations/0042-create-issues.ts](/src/db/migrations/0042-create-issues.ts#L1-L50)
+- [REF: src/models/soft-delete.ts](/src/models/soft-delete.ts#L1-L95)
 ```
 
 ### STEP B 参照箇所の抽出（必須）
@@ -73,11 +73,11 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 読み取ったコードから**具体的な参照箇所を最低 10 件**抽出します。
 
 ```
-[REF: src/models/issue.ts:42-56]
-[REF: src/models/issue.ts:120-145]
+[REF: src/models/issue.ts](/src/models/issue.ts#L42-L56)
+[REF: src/models/issue.ts](/src/models/issue.ts#L120-L145)
 ```
 
-クラス定義、主要メソッド、バリデーション、コールバック、例外処理などを網羅します。**行範囲は正確に指定し**、`:1-500` のように粗い指定は避けます。
+クラス定義、主要メソッド、バリデーション、コールバック、例外処理などを網羅します。**行範囲は正確に指定し**、`#L1-L500` のように粗い指定は避けます。
 
 ### STEP C 章本文の執筆
 

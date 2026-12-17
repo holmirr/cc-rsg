@@ -27,6 +27,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+def source_ref_link(path: str, start: int | None = None, end: int | None = None) -> str:
+    """Build a VS Code Markdown-preview link for a workspace-relative source path."""
+    fragment = ""
+    if start is not None:
+        fragment = f"#L{start}"
+        if end is not None and end != start:
+            fragment += f"-L{end}"
+    return f"[REF: {path}](/{path}{fragment})"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="cc-rsg traceability.md generator")
     parser.add_argument("--cc-rsg-dir", default=".cc-rsg")
@@ -82,8 +92,9 @@ def main(argv: list[str] | None = None) -> int:
         for sid in trace.get("uncovered_units", []):
             u = trace["by_source"].get(sid, {})
             lr = u.get("line_range", [0, 0])
+            source_link = source_ref_link(u.get("path", ""), lr[0], lr[1])
             lines.append(
-                f"| {sid} | `{u.get('path','')}` | {lr[0]}-{lr[1]} | "
+                f"| {sid} | {source_link} | {lr[0]}-{lr[1]} | "
                 f"{u.get('kind','')} | {u.get('name','')} |"
             )
         lines.append("")
@@ -125,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
                     u = trace["by_source"].get(sid, {})
                     lr = u.get("line_range", [0, 0])
                     p = u.get("path", "")
-                    src_descs.append(f"{sid} (`{Path(p).name}:{lr[0]}-{lr[1]}`)")
+                    src_descs.append(f"{sid} ({source_ref_link(p, lr[0], lr[1])})")
                 more = f" ... and {len(src_ids)-50} more" if len(src_ids) > 50 else ""
                 lines.append(f"- **{section}** — {', '.join(src_descs)}{more}")
             lines.append("")
@@ -150,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         if all_empty and len(sids) > 0:
             continue
-        lines.append(f"### `{path}`")
+        lines.append(f"### {source_ref_link(path)}")
         lines.append("")
         for sid, u in sorted(sids, key=lambda x: x[1].get("line_range", [0, 0])[0]):
             lr = u.get("line_range", [0, 0])

@@ -28,7 +28,7 @@ workspace.read で読む実ソース
 
 品質基準
 - 本文は 200 行以上
-- [REF: path:start-end] は 10 件以上
+- `[REF: path](/path#Lstart-Lend)` は 10 件以上
 - フェンス付きコードブロックは 3 個以上
 - Mermaid 図は 1 枚以上（ER 図）
 - ## Sources Read に 5 ファイル以上

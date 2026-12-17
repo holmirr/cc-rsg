@@ -2,8 +2,8 @@
 """
 cc-rsg build-trace.py
 
-Extracts every `[REF: path:start-end]` written in drafts/*.md (or
-final/*.md), matches them against the source units in
+Extracts every `[REF: path](/path#Lstart-Lend)` written in drafts/*.md
+(or final/*.md), matches them against the source units in
 `.cc-rsg/source-map.json`, and produces `.cc-rsg/trace.json`.
 
 This produces in one pass:
@@ -61,7 +61,11 @@ except ImportError:
     HAS_YAML = False
 
 
-REF_RE = re.compile(r"\[REF:\s*([^:\]]+):(\d+)(?:-(\d+))?\]")
+REF_RE = re.compile(
+    r"\[REF:\s*(?P<ref_path>[^\]]+)\]"
+    r"\(/(?P=ref_path)"
+    r"(?:#L(?P<start>\d+)(?:-L(?P<end>\d+))?)?\)"
+)
 SECTION_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
 
@@ -132,9 +136,9 @@ def scan_drafts_for_refs(drafts_dir: Path) -> list[dict]:
         lines = content.splitlines()
         for line_no_0idx, line in enumerate(lines):
             for m in REF_RE.finditer(line):
-                ref_path = m.group(1).strip()
-                start = int(m.group(2))
-                end = int(m.group(3)) if m.group(3) else start
+                ref_path = m.group("ref_path").strip()
+                start = int(m.group("start")) if m.group("start") else None
+                end = int(m.group("end")) if m.group("end") else start
                 section = parse_section_at(lines, line_no_0idx)
                 out.append({
                     "draft_file": md_file.name,
@@ -168,11 +172,15 @@ def resolve_refs_to_units(refs: list[dict], units: list[dict]) -> dict[str, list
                 if path.endswith("/" + ref_path) or ref_path.endswith("/" + path):
                     candidates.extend(ulist)
 
-        # Hit units whose line range overlaps the REF range.
+        # A REF without a line fragment points to the whole file. Otherwise,
+        # hit units whose line range overlaps the cited range.
         for unit in candidates:
             u_start, u_end = unit["line_range"]
             r_start, r_end = ref["ref_start"], ref["ref_end"]
-            if not (r_end < u_start or r_start > u_end):
+            overlaps = r_start is None or not (
+                r_end < u_start or r_start > u_end
+            )
+            if overlaps:
                 coverage[unit["id"]].append({
                     "file": ref["draft_file"],
                     "section": ref["section"],

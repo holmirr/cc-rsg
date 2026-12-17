@@ -259,7 +259,7 @@ cc-rsg/
 
 ## Status
 
-Currently **v0.7.1** (cross-agent execution contract plus the role-typed, framework-aware, tree-sitter-based source-map v2 for JavaScript and TypeScript).
+Currently **v0.7.2** (cross-agent execution contract, role-typed source-map v2, and VS Code-clickable Markdown source references).
 
 ### Known Limitations
 
@@ -278,6 +278,7 @@ Currently **v0.7.1** (cross-agent execution contract plus the role-typed, framew
 - ~~v0.6: Phase 0 bundle staging into `.cc-rsg/skill/`, `[REF:]` placeholder consistency (no leading `L`), Sources Read counter fix~~ (done)
 - ~~v0.7: `scripts/source_map_v2/` — role-typed, framework-aware, tree-sitter-based mechanical source map (schema 0.2.0), exposed through the standard `source-map.py` entrypoint~~ (done)
 - ~~v0.7.1: host-neutral delegation and question capabilities with runtime adapters for Claude Code, GitHub Copilot, Codex, and Antigravity~~ (done)
+- ~~v0.7.2: VS Code-clickable `[REF: path](/path#Lstart-Lend)` source links across authoring instructions, trace generation, coverage checks, and traceability output~~ (done)
 - v0.8: UI for custom categories, templates added based on user feedback; wire source-map v2 role typing into Phase 2 inventory
 - v1.0: Stable release after several real-project applications
 
@@ -597,7 +598,7 @@ cc-rsg/
 
 ## 開発状況
 
-現在 **v0.7.1**（複数エージェント向け実行契約と、役割型付き・フレームワーク対応・tree-sitter ベースの source-map v2）。
+現在 **v0.7.2**（複数エージェント向け実行契約、役割型 source-map v2、VS Code で開ける Markdown ソース参照）。
 
 ### 既知の制約
 
@@ -616,6 +617,7 @@ cc-rsg/
 - ~~v0.6: Phase 0 でのバンドル `.cc-rsg/skill/` への stage、`[REF:]` プレースホルダの整合(先頭 `L` 廃止)、Sources Read カウンタ修正~~(済)
 - ~~v0.7: `scripts/source_map_v2/` — 役割型付き・フレームワーク対応・tree-sitter ベースの機械ソースマップ(schema 0.2.0)。標準の `source-map.py` 入口から利用~~(済)
 - ~~v0.7.1: Claude Code、GitHub Copilot、Codex、Antigravity を含む実行ホスト向けに委任・対話・ワークスペース能力を一般化~~(済)
+- ~~v0.7.2: VS Code で開ける `[REF: path](/path#Lstart-Lend)` を執筆指示、trace 生成、coverage 検証、traceability 出力に適用~~(済)
 - v0.8: カスタムカテゴリのUI追加、利用フィードバックを受けたテンプレート追加、source-map v2 の役割型付けを Phase 2 インベントリへ接続
 - v1.0: 数件の実プロジェクト適用後、安定版として公開
 

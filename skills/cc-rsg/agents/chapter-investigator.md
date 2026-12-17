@@ -33,7 +33,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 | 項目 | 最低基準 |
 |------|---------|
 | 本文行数（コードブロックとコメントを除く） | **200 行以上** |
-| `[REF: path:start-end]` 形式の参照 | **10 件以上**。行範囲を正確に指定 |
+| `[REF: path](/path#Lstart-Lend)` 形式の参照 | **10 件以上**。行範囲を正確に指定 |
 | フェンス付きコードブロック | **3 個以上** |
 | Mermaid 図（` ```mermaid `） | **1 枚以上** |
 | 章の冒頭の `## Sources Read` 節 | 読み取ったソースファイルを **5 件以上**列挙 |
@@ -52,11 +52,11 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 ```markdown
 ## Sources Read
-- `src/models/issue.ts` (lines 1-440)
-- `src/models/project.ts` (lines 1-690)
-- `src/models/user.ts` (lines 1-220)
-- `src/db/migrations/0042-create-issues.ts` (lines 1-50)
-- `src/models/soft-delete.ts` (lines 1-95)
+- [REF: src/models/issue.ts](/src/models/issue.ts#L1-L440)
+- [REF: src/models/project.ts](/src/models/project.ts#L1-L690)
+- [REF: src/models/user.ts](/src/models/user.ts#L1-L220)
+- [REF: src/db/migrations/0042-create-issues.ts](/src/db/migrations/0042-create-issues.ts#L1-L50)
+- [REF: src/models/soft-delete.ts](/src/models/soft-delete.ts#L1-L95)
 ```
 
 > インベントリ単位は `references/inventory-units.md` を参照してください。
@@ -64,29 +64,27 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 
 ### STEP B 参照箇所の抽出（必須）
 
-読み取ったコードから**具体的な参照箇所を最低 10 件**抽出し、**同じ書式**に統一します。
+読み取ったコードから**具体的な参照箇所を最低 10 件**抽出し、VS Code の標準 Markdown プレビューで開けるリンクへ統一します。
 
 ```
-[REF: <workspace-relative path>:<start>]
-[REF: <workspace-relative path>:<start>-<end>]
+[REF: <workspace-relative path>](/<workspace-relative path>#L<start>)
+[REF: <workspace-relative path>](/<workspace-relative path>#L<start>-L<end>)
 ```
 
 記述例
 
 ```
-[REF: src/models/issue.ts:42-56]
-[REF: src/models/issue.ts:120-145]
-[REF: src/routes/issues.ts:7]
+[REF: src/models/issue.ts](/src/models/issue.ts#L42-L56)
+[REF: src/models/issue.ts](/src/models/issue.ts#L120-L145)
+[REF: src/routes/issues.ts](/src/routes/issues.ts#L7)
 ```
 
-**厳格な書式要件**。仕様書ビューアーは参照を解析してソースへのリンクを表示します。他の書式では通常のテキストになり、レビュー時にソースへ移動できません。
+**厳格な書式要件**。表示パスとリンク先パスを完全に一致させます。リンク先はワークスペース相対パスの先頭に `/` を付け、行は `#L42` または `#L42-L56` で指定します。ファイル全体を示す場合のみ `[REF: path](/path)` を使えます。
 
-- **`[REF: path:line]` または `[REF: path:start-end]` のみ**を使います。角括弧、`REF:` 接頭辞、パスと行番号の間のコロンは必須です。
-- パスはワークスペース相対（`app/...` など）で指定します。絶対パスは禁止です。
-- 行番号は整数とし、単一行なら `:42`、範囲なら `:42-56` と書きます。`L42`、`line 42`、` lines 42-56`、丸括弧などの付加表記は使いません。
-- 禁止形式には `package.json (lines 1-138)`、`<!-- package.json lines 1-138 -->`、`// app.js lines 1-5`、`[REF: package.json L1-L138]`、`[REF: package.json, lines 1-138]`、行番号のない `[REF: package.json]` などがあります。
+- 絶対ファイルシステムパス（`/home/...`）は禁止します。構文上先頭の `/` はワークスペースルートを表します。
+- 章本文の具体的な引用には行指定を必須とします。`[REF: package.json:1-138]`、表示パスとリンク先の不一致、`#1-138`、HTML コメント、JavaScript コメントは使いません。
 
-クラス定義、主要メソッド、バリデーション、コールバック、例外処理などを網羅します。**行範囲は正確に指定し**、`:1-500` のように粗い指定は避けます。
+クラス定義、主要メソッド、バリデーション、コールバック、例外処理などを網羅します。**行範囲は正確に指定し**、`#L1-L500` のように粗い指定は避けます。
 
 ### STEP C 章本文の執筆
 

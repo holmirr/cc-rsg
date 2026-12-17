@@ -10,7 +10,7 @@ enumeration in a single pass.
 
 Checks performed:
 
-1.  `[REF: path:start-end]` count per chapter (`--min-refs-per-chapter`)
+1.  `[REF: path](/path#Lstart-Lend)` count per chapter (`--min-refs-per-chapter`)
 2.  Body-line count per chapter (`--min-lines-per-chapter`)
 3.  Fenced-code-block count per chapter (`--min-code-blocks-per-chapter`)
 4.  Mermaid-diagram count per chapter (`--min-mermaid-per-chapter`)
@@ -76,7 +76,11 @@ NAMING_EXEMPT = {"traceability.md", "README.md"}
 REQUIRED_FILES = ("00-metadata.md", "99-unresolved.md", "traceability.md")
 
 # Regexes used in chapter bodies
-REF_RE = re.compile(r"\[REF:\s*([^:\]]+):(\d+)(?:-(\d+))?\]")
+REF_RE = re.compile(
+    r"\[REF:\s*(?P<ref_path>[^\]]+)\]"
+    r"\(/(?P=ref_path)"
+    r"(?:#L(?P<start>\d+)(?:-L(?P<end>\d+))?)?\)"
+)
 CODE_FENCE_RE = re.compile(r"^```([a-zA-Z0-9_-]+)?")
 MERMAID_FENCE_RE = re.compile(r"^```mermaid\b")
 SOURCES_READ_RE = re.compile(r"^##+\s*Sources\s*Read\b", re.IGNORECASE)

@@ -22,7 +22,7 @@ cc-rsg の **outline モード**で生成する Layer 1（必ず全列挙され�
 | マーカー | 意味 | 根拠 |
 |---|---|---|
 | 🟢 **VERIFIED** | `workspace.read` で実際のコードを読んで確認した | 読み取り履歴に該当ファイルがある |
-| 🟡 **INFERRED** | ripgrep / import / 命名規則からの**機械抽出**で確認 | `rg` ヒット行を `[REF: path:start-end]` で示せる |
+| 🟡 **INFERRED** | ripgrep / import / 命名規則からの**機械抽出**で確認 | `rg` ヒット行を `[REF: path](/path#Lstart-Lend)` で示せる |
 | 🔴 **ASSUMED** | フレームワーク典型挙動からの推測（コード未確認） | 要 SME 確認、`[ASK SME]` マーカー併記 |
 
 **🟢 と 🟡 はソース由来（信頼できる）。🔴 は agent の知識ベースのみ（要確認）**。

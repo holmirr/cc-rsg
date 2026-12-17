@@ -56,7 +56,7 @@ description: 目的に沿った予備調査、WBS に基づく並列調査、質
 8. **対話プロトコルはメインエージェントが自動駆動する**: 選択肢提示を基本とし、自由入力は余白として用意する。`user.ask` 能力を優先し、なければ同じ内容を通常のチャットで提示する。
 9. **回答不能な疑問は`abandoned`としてマークする**: 最終仕様書に「未確定事項」として明示的に記載する。隠さない。
 10. **二重消費者対応はゴール定義で1つに絞る**: 複数ビューが必要なら再起動で対応する。
-11. **出力言語は Phase 0 で選択する（日本語/英語）。既定は日本語**。既定の選択肢は親ハーネスの初期プロンプトで渡された UI 言語に従い、ヒントがなければ `"ja"` を使います。回答は `.cc-rsg/goal.json` の `output_language`（`"en"` または `"ja"`）に保存します。その後の自然言語出力（`user.ask` の質問文と選択肢、進捗メッセージ、確認の要約、仕様書本文と章タイトル、`questions.json` の `body` と `answer`、Phase 4 の検証レポート、再開メッセージ）には選択された言語を使います。状態キー（`current_phase` など）、ID（`Q-XXX` / `INV-XXX`）、ファイル名（ASCII スラッグ）、`[REF: file:lines]`、`[CONFIDENCE: HIGH|MED|LOW]`、`[ASK SME]`、`[ASSUMED: ...]`、`[BLOCKED: ...]` のマーカー名、`goal.json` の列挙値（`primary_reader: "maintenance_developer"` など）は、`output_language` にかかわらず英語のまま維持します。`coverage-check.py` が照合する固定見出し `## Sources Read` も英語のまま維持します。上流版のスキル一式（本ファイル、`agents/`、`variants/`、`templates/*.md`、`references/*.md`、`scripts/*.py` の docstring やメッセージ）は英語を原文とします。`output_language == "ja"` の場合、エージェントは機械可読要素をそのまま残し、章本文や質問文、進捗メッセージなどを日本語で生成します。
+11. **出力言語は Phase 0 で選択する（日本語/英語）。既定は日本語**。既定の選択肢は親ハーネスの初期プロンプトで渡された UI 言語に従い、ヒントがなければ `"ja"` を使います。回答は `.cc-rsg/goal.json` の `output_language`（`"en"` または `"ja"`）に保存します。その後の自然言語出力（`user.ask` の質問文と選択肢、進捗メッセージ、確認の要約、仕様書本文と章タイトル、`questions.json` の `body` と `answer`、Phase 4 の検証レポート、再開メッセージ）には選択された言語を使います。状態キー（`current_phase` など）、ID（`Q-XXX` / `INV-XXX`）、ファイル名（ASCII スラッグ）、`[REF: file](/file#Lstart-Lend)`、`[CONFIDENCE: HIGH|MED|LOW]`、`[ASK SME]`、`[ASSUMED: ...]`、`[BLOCKED: ...]` のマーカー名、`goal.json` の列挙値（`primary_reader: "maintenance_developer"` など）は、`output_language` にかかわらず英語のまま維持します。`coverage-check.py` が照合する固定見出し `## Sources Read` も英語のまま維持します。上流版のスキル一式（本ファイル、`agents/`、`variants/`、`templates/*.md`、`references/*.md`、`scripts/*.py` の docstring やメッセージ）は英語を原文とします。`output_language == "ja"` の場合、エージェントは機械可読要素をそのまま残し、章本文や質問文、進捗メッセージなどを日本語で生成します。
 
 ---
 
@@ -334,7 +334,7 @@ description: 目的に沿った予備調査、WBS に基づく並列調査、質
    **Phase 2 の骨組みに書いてはいけない内容**。該当する内容を書いた場合はファイルを差し戻します。
 
    - ❌ エンティティ、モジュール、ルート、エンドポイントの表。Phase 3 の STEP A～C で、`glob`、`grep`、`view` を使って実際のコードベースを調べた結果から作ります。
-   - ❌ `[REF: path:line]` 形式の参照。Phase 3 の STEP B で追加します。
+   - ❌ `[REF: path](/path#L42)` 形式の参照。Phase 3 の STEP B で追加します。
    - ❌ Mermaid 図。アウトラインモードでは Phase 3 の OUT-B で `06-diagrams.md` に作成します。
    - ❌ 信頼度ラベル（🟢／🟡／🔴）。実データを載せた表に付けます。
    - ❌ モジュールやクラスの動作説明。Phase 3 でファイルを `view` してから書きます。
@@ -552,58 +552,58 @@ WBS に基づき、章ごとに **実コードを読んでから本文を書く*
 
 章の `wbs.json.chapters[*].assigned_inventory_ids` に含まれるすべての INV について、**`workspace.read` で対応する実ソースファイルを読みます**。
 
-読み取ったファイルのパスと行範囲を、**章冒頭の `## Sources Read` 節**に列挙します。
+読み取ったファイルのパスと行範囲を、**章冒頭の `## Sources Read` 節**に Markdown リンクとして列挙します。
 
 ```markdown
 # 第5章: データモデル
 
 ## Sources Read
-- `src/models/issue.ts` (lines 1-440)
-- `src/models/project.ts` (lines 1-690)
-- `src/models/user.ts` (lines 1-120)
-- `src/db/migrations/0042-create-issues.ts` (lines 1-50)
-- `src/models/soft-delete.ts` (lines 1-95)
+- [REF: src/models/issue.ts](/src/models/issue.ts#L1-L440)
+- [REF: src/models/project.ts](/src/models/project.ts#L1-L690)
+- [REF: src/models/user.ts](/src/models/user.ts#L1-L120)
+- [REF: src/db/migrations/0042-create-issues.ts](/src/db/migrations/0042-create-issues.ts#L1-L50)
+- [REF: src/models/soft-delete.ts](/src/models/soft-delete.ts#L1-L95)
 
 ## 5.1 概要
 ...
 ```
 
-Sources Read には**最低 5 ファイル**を載せます。`coverage-check.py` が件数を検証します。ここにないファイルを `[REF:]` で引用してはいけません。
+Sources Read には**最低 5 ファイル**を載せます。`coverage-check.py` が件数を検証します。ここにないファイルを `[REF: ...](...)` で引用してはいけません。
 
 > インベントリ単位は `references/inventory-units.md` を参照してください。
 
 
 #### STEP B: 引用抽出（必須）
 
-読んだコードから**具体的な参照を最低 10 件**抽出し、すべて次の形式に統一します。
+読んだコードから**具体的な参照を最低 10 件**抽出し、すべて VS Code の Markdown プレビューで開けるリンク形式に統一します。
 
 ```
-[REF: <workspace-relative path>:<start>]
-[REF: <workspace-relative path>:<start>-<end>]
+[REF: <workspace-relative path>](/<workspace-relative path>)
+[REF: <workspace-relative path>](/<workspace-relative path>#L<start>)
+[REF: <workspace-relative path>](/<workspace-relative path>#L<start>-L<end>)
 ```
 
 記述例
 
 ```
-[REF: src/models/issue.ts:42-56]
-[REF: src/models/issue.ts:120-145]
-[REF: src/routes/issues.ts:7]
+[REF: src/models/issue.ts](/src/models/issue.ts#L42-L56)
+[REF: src/models/issue.ts](/src/models/issue.ts#L120-L145)
+[REF: src/routes/issues.ts](/src/routes/issues.ts#L7)
 ```
 
-**厳格な書式要件**。表示画面はこの形式を解析して参照先のソースへリンクします。他の形式はクリックできない通常のテキストとして扱われ、レビュー時に参照元を開けません。
+**厳格な書式要件**。リンク表示名はファイルのワークスペース相対パス、リンク先は先頭を `/` にした同じパスにします。これにより、VS Code の標準 Markdown プレビューから対象ファイルと行へ移動できます。
 
-- **`[REF: path:line]` または `[REF: path:start-end]`** のみを使用します。角括弧、`REF:` 接頭辞、パスと行番号の間のコロンは必須です。
-- パスはワークスペース相対とします（`archiveRoot = "myapp-main"` の環境なら `app/...`）。絶対パスは禁止です。
-- 行番号は整数で指定します。単一行は `:42`、範囲は `:42-56` とします。`L42`、`line 42`、` lines 42-56`、括弧などの付加表記は禁止です。
+- **`[REF: path](/path)`、`[REF: path](/path#L42)`、または `[REF: path](/path#L42-L56)`** のみを使用します。角括弧、`REF:` 接頭辞、Markdown の `(...)`、リンク先先頭の `/` は必須です。
+- 表示パスとリンク先パスは完全に一致させます。パスはワークスペース相対とし、`/home/...` のようなファイルシステム絶対パスは禁止です。
+- 行番号はリンク先のフラグメントで `#L42`、範囲は `#L42-L56` と指定します。章本文の具体的な参照では行指定を必須とします。
 - 使用できない形式の例
-  - ❌ `package.json (lines 1-138)` は、行番号を丸括弧で記載しています。
-  - ❌ `<!-- package.json lines 1-138 -->` は HTML コメントです。
-  - ❌ `// app.js lines 1-5` は JavaScript 形式のコメントです。
-  - ❌ `[REF: package.json L1-L138]` は行番号に `L` が付いています。
-  - ❌ `[REF: package.json, lines 1-138]` はカンマと `lines` が入っています。
-  - ❌ `[REF: package.json]` には行番号がありません。
+  - ❌ `[REF: package.json:1-138]` は旧形式であり、クリックできる Markdown リンクではありません。
+  - ❌ `[REF: package.json](package.json#L1-L138)` はリンク先先頭の `/` がありません。
+  - ❌ `[REF: package.json](/other.json#L1-L138)` は表示パスとリンク先パスが一致しません。
+  - ❌ `[REF: package.json](/package.json#1-138)` は `L` を伴いません。
+  - ❌ `package.json (lines 1-138)`、HTML コメント、JavaScript コメントには `REF` の Markdown リンクがありません。
 
-行範囲は正確に指定します。`:1-500` のように粗い範囲は認めません。クラス定義、主要メソッド、設定値、コールバック、バリデーション、例外処理などを網羅します。
+行範囲は正確に指定します。`#L1-L500` のように粗い範囲は認めません。クラス定義、主要メソッド、設定値、コールバック、バリデーション、例外処理などを網羅します。
 
 #### STEP C: 章本文の執筆（必須要件）
 
@@ -673,7 +673,7 @@ agent.delegate(
 
 目標品質:
 - 本文 200 行以上
-- [REF: path:start-end] が 10 件以上
+- `[REF: path](/path#Lstart-Lend)` が 10 件以上
 - フェンス付きコードブロックが 3 個以上
 - Mermaid 図 1 個以上（ER 図）
 - ## Sources Read セクションに 5 ファイル以上
@@ -777,7 +777,7 @@ outline モードでは:
    ```bash
    python3 .cc-rsg/skill/scripts/build-trace.py --cc-rsg-dir .cc-rsg --target-dir-for-required drafts
    ```
-   これで drafts/*.md 内の `[REF: path:line]` を全件 SRC ユニットに解決し、MECE 集計が出る。
+   これで drafts/*.md 内の `[REF: path](/path#Lline)` を全件 SRC ユニットに解決し、MECE 集計が出る。
 
 2. **coverage-check.py の実行（必須。終了コードに従う）**
    ```bash
@@ -967,7 +967,7 @@ Phase 6 で依頼内容と成果物を照合する際、これらの条件をも
    ```markdown
    | 仕様書セクション | 参照元 |
    |----------------|--------|
-   | 3.2 ユーザー無効化 | src/jobs/user-deactivation.ts:12-58 |
+   | 3.2 ユーザー無効化 | [REF: src/jobs/user-deactivation.ts](/src/jobs/user-deactivation.ts#L12-L58) |
    ```
 
 3. **「未確定事項」章の生成(`99-unresolved.md` への充填)**
@@ -1161,7 +1161,7 @@ Phase 3 で `agent.delegate` を通じて渡すプロンプトの骨組みです
 
 [出力言語の取り扱い]
 - 章本文、見出し、本文中の説明、不確実性マーカーの注釈テキスト、章末尾の詳細疑問リスト本文は すべて {output_language} で記述する。
-- 機械可読要素 — ファイル名(ASCII slug)、`[REF: file:lines]`、`[CONFIDENCE: HIGH|MED|LOW]`、`[ASK SME]`、`[ASSUMED: ...]`、`[BLOCKED: see Q-XXX]`、ID(`Q-XXX` / `INV-XXX`) — は言語非依存のまま英語固定。
+- 機械可読要素 — ファイル名(ASCII slug)、`[REF: file](/file#Lstart-Lend)`、`[CONFIDENCE: HIGH|MED|LOW]`、`[ASK SME]`、`[ASSUMED: ...]`、`[BLOCKED: see Q-XXX]`、ID(`Q-XXX` / `INV-XXX`) — は言語非依存のまま英語固定。
 - 参照資料(`templates/*.md`、`references/*.md`)が日本語で記述されている場合でも、{output_language} == "en" であれば章見出し例・本文サンプル等を意味的に等価な英語に翻訳した上で章本文を生成する。
 
 [担当章]
@@ -1175,7 +1175,7 @@ Phase 3 で `agent.delegate` を通じて渡すプロンプトの骨組みです
 [作業指示]
 1. 担当インベントリ項目に対応するソースコードを精読する。
 2. 章本文を生成する。
-3. 各記述には [REF: file:lines] 形式で行番号付き参照を付ける。
+3. 各記述には `[REF: file](/file#Lstart-Lend)` 形式で行番号付き Markdown リンクを付ける。
 4. 不確実性は隠蔽せず、以下マーカーを使用する。
    - [CONFIDENCE: HIGH | MED | LOW]
    - [ASK SME]
@@ -1405,9 +1405,6 @@ What would you like to do?
 
 ## バージョンと変更履歴
 
-- v0.7.2（2026-12-13）。TypeScript npm Workspacesモノレポ向けテンプレートを追加。
-  - **横断仕様書テンプレート**。Next.js Web、Node.js Container、共有DB、環境変数、CI/CDを1つの処理フローとして記述する`templates/typescript-monorepo.md`を追加。
-  - **選択・検証導線**。テンプレート選定、モノレポ固有インベントリ、outline補助表、Phase 4の意味検証を追随更新。
 - v0.7.1（2026-12-10）。複数のエージェント実行環境で同じ処理を行えるよう、実行ホスト固有のツール名を共通能力へ一般化。
   - **実行ホストの共通契約**。`agent.delegate`、`user.ask`、`workspace.read` などの意味ベース能力を導入し、製品固有のツール名を `references/runtime-adapters.md` に隔離。
   - **委任処理の移植性**。`Task/task()` 固定の手順を廃止し、独立コンテキストを持つ任意のサブエージェントへ `references/subagent-prompt.md` を渡せるよう変更。利用できない場合の逐次フォールバックを明文化。
